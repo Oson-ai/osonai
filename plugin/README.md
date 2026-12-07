@@ -1,13 +1,14 @@
 # Osonai for Claude Code
 
-Add an AI assistant to your mobile app that does what your users ask: "add these sneakers to my cart", "where
+Add an AI assistant to your mobile app or website that does what your users ask: "add these sneakers to my cart", "where
 is my order", "remind me when Timur gets to school". The assistant acts through your app's own functions, as
 the signed-in user, so it gets your auth, validation and screen updates for free.
 
 This plugin does the setup for you. It reads your app on your machine, turns each user action into a tool,
 asks you to approve the ones that change data, and adds the chat screen.
 
-Supported apps: React Native (and Expo), Android (Kotlin) and iOS (Swift).
+Supported: React Native (and Expo), Android (Kotlin), iOS (Swift), and websites (Next.js, React, Vue, Svelte,
+Angular and others, or pages that the server renders).
 
 ## Use it
 
@@ -26,7 +27,7 @@ In your app's repository:
 1. **Reads your app's code** to find its screens, buttons and forms, and the functions they call.
 2. **Writes `harness/`** in your app:
    - `harness/manifest.json`: one tool per user action, with what it does, its arguments, and how risky it is;
-   - `harness/bindings.ts` (React Native), or `OsonaiTools.kt` / `OsonaiTools.swift` in your app's sources:
+   - `harness/bindings.ts` (React Native, website), or `OsonaiTools.kt` / `OsonaiTools.swift` in your app's sources:
      one short function per tool, calling your app's own code;
    - `harness/design.json`: your app's colors, so the chat matches it.
 3. **Checks the result**: sends `harness/manifest.json` to the Osonai check (`https://sdk.oson.ai/v1/osonai/manifest/check`),
@@ -45,7 +46,7 @@ In your app's repository:
 | | |
 |---|---|
 | Reads | your repository, on your machine |
-| Writes | `harness/`; the tools file in your app's sources (Android, iOS); and, after you approve the install, your dependency file, one config file, one chat screen and the place you open it from. Mapping notes go to a temporary file outside the repository and are deleted at the end |
+| Writes | `harness/`; the tools file in your app's sources (Android, iOS); and, after you approve the install, your dependency file, one config file, one chat screen and the place you open it from (a website: `harness/osonai.ts` and one chat component in the site's layout; no package is installed). Mapping notes go to a temporary file outside the repository and are deleted at the end |
 | Runs | one HTTPS request to the Osonai manifest check; your own typecheck or build (TypeScript, Gradle or Xcode); during the install, your own package manager adds `@osonai/react-native` and `react-native-webview` (npm, CocoaPods) or the Gradle dependency from JitPack |
 | Network | the Osonai manifest check, which gets only `harness/manifest.json` (tool names, descriptions, the names and files of the functions they call; no source code), keeps nothing and needs no key; and your package registry during the install. Your code goes nowhere else: Claude Code reads it with the model account you already use |
 | Doesn't | call your app's backend, commit or push, or change files outside the list above |

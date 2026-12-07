@@ -7,9 +7,12 @@ server at `https://sdk.oson.ai` that runs the assistant. This page says what dat
 
 ## The Claude Code plugin
 
-The plugin collects nothing. It runs in the developer's own Claude Code and reads their code on their machine.
-Their code goes only to the model provider they already use with Claude Code, under that provider's terms. It
-never reaches Osonai.
+The plugin runs in the developer's own Claude Code and reads their code on their machine. Their code goes only
+to the model provider they already use with Claude Code, under that provider's terms. It never reaches Osonai.
+
+To check its work, the plugin sends the tool list it wrote (`harness/manifest.json`: tool names, descriptions,
+and the names and files of the app functions they call, but no source code) to the Osonai manifest check. The
+check answers and keeps nothing. The app sends the same file to Osonai whenever its chat opens.
 
 ## The assistant in an app (the SDK and the Osonai server)
 

@@ -213,7 +213,10 @@ line `` ``` ``.
 - The model's views replace the manifest's template cards: with `views`, the page sends the manifest without `view`
   entries, so it draws no cards and the server does not tell the model to keep its answer to one sentence.
 - Views are 1,300–2,400 output tokens. The Osonai server's default output limit, `OSONAI_MAX_OUTPUT_TOKENS=1024`,
-  cuts them off: a server for apps with views needs about 8192.
+  cuts them off: a server for apps with views needs about 8192 (sdk.oson.ai is set to 8192).
+- A view the reply never finished (cut off by the output limit, or a failure mid-view) is never drawn half-written:
+  the chat shows a short notice in its place instead (`strings.viewCut`, "This answer was too long to show. Try
+  asking for something smaller."). After a Stop, only the "Stopped" row shows.
 
 ## Osonai server
 
@@ -224,7 +227,7 @@ line `` ``` ``.
   messages. The server keeps the conversation ([protocol.md](protocol.md)).
 - `appKey` is the app's **publishable** key, sent as `Authorization: Bearer <key>`. On the hosted server we make it
   with the admin route ([getting-started.md](getting-started.md)); on a local server with
-  `npm run osonai -- apps create <name> --owner <id> --cap <tokens>` (it prints both keys once). A missing or
+  `npm run osonai -- apps create <name> --organization <id> --cap <tokens>` (it prints both keys). A missing or
   unknown key gets 401, a key over its daily cap 429.
 - A WebView page loaded from a file has the origin `null`, so the server needs `--cors '*'`
   (or `OSONAI_CORS_ORIGIN=*`). Auth is a bearer key, never a cookie, so `*` is safe.

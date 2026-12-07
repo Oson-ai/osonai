@@ -1,6 +1,6 @@
 {
   "name": "osonai",
-  "description": "Osonai: add an in-app assistant to your mobile app.",
+  "description": "Osonai: add an in-app assistant to your mobile app or website.",
   "owner": { "name": "Osonai" },
   "plugins": [
     {

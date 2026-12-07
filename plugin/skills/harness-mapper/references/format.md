@@ -191,6 +191,47 @@ export const tools: Record<string, Tool> = {
 };
 ```
 
+### Website — `harness/bindings.ts` (or `bindings.js`)
+
+Also export `site`: `navigate` tools and taps on chat cards change the page with `site.go`.
+
+```ts
+// Osonai tools: one function per tool in harness/manifest.json.
+import { api } from '../src/lib/api';
+
+type Tool = (args: Record<string, any>) => unknown;
+
+/** Changes the page. The chat component sets it to the site's router; without one, it loads the page. */
+export const site = { go: (path: string) => location.assign(path) };
+
+export const tools: Record<string, Tool> = {
+  // /products: search box
+  search_products: (args) => api.searchProducts(args),
+  // /products/[id]: "Add to cart"
+  add_to_cart: async ({ productId, quantity }) => {
+    if (!productId) throw new Error('No product given and none is open. Ask the user which product.');
+    return api.addToCart(productId, quantity ?? 1);
+  },
+  // /articles/<slug> (a form that the server renders): "Post comment"
+  add_comment: async ({ slug, body }) => {
+    const csrf = document.cookie.match(/csrftoken=([^;]+)/)?.[1] ?? '';
+    const r = await fetch(`/articles/${encodeURIComponent(slug)}/comments/`, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-CSRFToken': csrf },
+      body: new URLSearchParams({ body }),
+    });
+    if (!r.ok) throw new Error(`The site did not save the comment (HTTP ${r.status}).`);
+    return { saved: true };
+  },
+  // Header: "Orders"
+  open_orders: () => {
+    site.go('/orders');
+    return { opened: true };
+  },
+};
+```
+
 ### Android — `OsonaiTools.kt` (in the app's sources)
 
 ```kotlin

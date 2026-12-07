@@ -1,7 +1,7 @@
 {
   "name": "osonai",
-  "version": "0.2.2",
-  "description": "Add the Osonai assistant to your app. Maps your app's features into tools the assistant can call, installs the SDK and adds the chat screen. Your code is read locally by your own Claude Code and goes nowhere else.",
+  "version": "0.3.0",
+  "description": "Add the Osonai assistant to your app or website. Maps its features into tools the assistant can call, installs the SDK and adds the chat screen. Your code is read locally by your own Claude Code and goes nowhere else.",
   "author": {
     "name": "Osonai"
   },
@@ -10,7 +10,8 @@
     "assistant",
     "agent",
     "harness",
-    "mobile"
+    "mobile",
+    "web"
   ],
   "homepage": "https://github.com/zohidjon-m/osonai",
   "repository": "https://github.com/zohidjon-m/osonai",

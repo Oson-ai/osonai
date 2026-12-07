@@ -1,0 +1,44 @@
+{
+  "name": "@osonai/web",
+  "version": "0.1.0",
+  "description": "Osonai chat for websites: mount() shows the Osonai chat page in a frame and runs the website's own tool functions.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/zohidjon-m/osonai.git",
+    "directory": "packages/web"
+  },
+  "homepage": "https://github.com/zohidjon-m/osonai/tree/main/packages/web#readme",
+  "keywords": [
+    "web",
+    "ai",
+    "agent",
+    "chat",
+    "assistant",
+    "osonai"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "node build.mjs && tsc -p . --emitDeclarationOnly",
+    "prepack": "npm run build"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "^7.0.2"
+  }
+}

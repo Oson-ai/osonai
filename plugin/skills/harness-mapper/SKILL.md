@@ -1,13 +1,14 @@
 ---
 name: harness-mapper
-description: Map a mobile app's user actions (buttons, forms, screens) into tools an in-app chat agent can call as the signed-in user, and add the Osonai chat to the app. Writes harness/manifest.json, harness/bindings (the app's own functions, one per tool) and harness/design.json, then gives a short review list. Use when the user asks to map, expose or wrap app features or APIs as agent tools, to set up or update Osonai, or mentions the harness or the mapping skill — even if they don't say "manifest" or "tools".
+description: Map a mobile app's or a website's user actions (buttons, forms, screens and pages) into tools an in-app chat agent can call as the signed-in user, and add the Osonai chat to the app or website. Writes harness/manifest.json, harness/bindings (the app's own functions, one per tool) and harness/design.json, then gives a short review list. Use when the user asks to map, expose or wrap app features or APIs as agent tools, to set up or update Osonai, or mentions the harness or the mapping skill — even if they don't say "manifest" or "tools".
 ---
 
 # Harness Mapper
 
 Turn an app's codebase into tools a chat agent can call. Each tool does what a user does when they tap
-through the app, by calling the same function the app's button calls. The tools run **on the phone, as the
-signed-in user**, so they get the app's own auth, validation and screen refresh for free.
+through the app, by calling the same function the app's button calls. The tools run **on the phone (or in the
+browser, on a website), as the signed-in user**, so they get the app's own auth, validation and screen refresh
+for free. On a website, "app" below means the website and "screen" means a page.
 
 ## Rules
 
@@ -35,13 +36,16 @@ signed-in user**, so they get the app's own auth, validation and screen refresh 
 
 ### 1. Detect
 
-Find the app: in a monorepo, the folder of the mobile app (`apps/mobile`, `mobile/`, …). Everything below
-happens in that folder; `harness/` goes at its root. Find the stack (React Native, Android or iOS) and read
-its section in `references/stacks.md`. Another stack: say the SDK doesn't support it yet and stop.
+Find the app: the folder of the app or website that users use, at the repository root or deeper
+(`apps/web`, `mobile/`, `frontend/`, …). If the repository has more than one (a website and an admin page, a
+phone app and a website): **interactive**, ask the developer which one gets the chat; **CI**, use the one that
+already has `harness/`. Everything below happens in that folder; `harness/` goes at its root. Find the stack
+(React Native, Android, iOS or website) and read its section in `references/stacks.md`. Another stack: say
+the SDK doesn't support it yet and stop.
 
 ### 2. Find the user actions, screen by screen
 
-List the app's screens from its navigation. Then, for each screen, take every control the user can use and
+List the app's screens from its navigation (a website: its pages, from its router or URL table). Then, for each screen, take every control the user can use and
 follow it inward:
 
 `button / form / gesture` → `handler` → `the function that does the work` (API client, store, mutation, navigation)
@@ -65,7 +69,7 @@ Read `references/format.md` and write:
 | File | What it is |
 |---|---|
 | `harness/manifest.json` | The tools, and what the app is |
-| `harness/bindings.ts` (React Native), `OsonaiTools.kt` / `OsonaiTools.swift` (in the app's sources) | One function per tool, calling the app's own code. No Osonai imports |
+| `harness/bindings.ts` (React Native, website; `bindings.js` on a website without TypeScript), `OsonaiTools.kt` / `OsonaiTools.swift` (in the app's sources) | One function per tool, calling the app's own code. No Osonai imports |
 | `harness/design.json` | The app's colors and style, from its theme |
 
 Status: `read`, `navigate` and `local` tools are `approved`. `write` and `destructive` tools are
@@ -87,7 +91,8 @@ until `"ok": true`. An error means the app's chat would refuse to open. If the c
 the server check didn't run.
 
 Then typecheck or compile the bindings with the app's own tools (`npx tsc --noEmit`,
-`./gradlew compileDebugKotlin`, `xcodebuild build`). A binding that doesn't compile means you guessed a name
+`./gradlew compileDebugKotlin`, `xcodebuild build`; a website: its own typecheck or build, see
+`references/stacks.md`). A binding that doesn't compile means you guessed a name
 or a signature: read the code again. If the toolchain can't run here, say so.
 
 ### 6. Review list

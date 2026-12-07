@@ -66,7 +66,7 @@ The model doesn't know that "TOPIK" is `fld_8f2c`. It never fills an ID.
 The SDK calls the resolver's read tool **with no arguments**, so its binding must work with none: default to
 what the app shows now (the selected group or account), or list everything the user can see.
 
-The SDK does the matching on the phone: one match runs, several show a choice, none asks. Set
+The SDK does the matching on the device: one match runs, several show a choice, none asks. Set
 `"preload": true` on a resolver's read tool when the list is small and belongs to the user (folders, lists).
 
 ## 5. Kind, confirmation, status
@@ -75,7 +75,7 @@ The SDK does the matching on the phone: one match runs, several show a choice, n
 |---|---|---|---|
 | `read` | gets data, changes nothing | `none` | `approved` |
 | `navigate` | opens a screen | `none` | `approved` |
-| `local` | only on the phone (speak, copy, share sheet) | `none` | `approved` |
+| `local` | only on the device (speak, copy, share sheet) | `none` | `approved` |
 | `write` | creates or changes the user's data | `none` | `needs_review` |
 | `destructive` | deletes, or changes in a way that's hard to undo | `confirm` | `needs_review` |
 
