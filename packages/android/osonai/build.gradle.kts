@@ -37,7 +37,7 @@ publishing {
             // JitPack sets GROUP and VERSION; a local publishToMavenLocal uses the defaults.
             groupId = System.getenv("GROUP") ?: "ai.osonai"
             artifactId = "osonai-android"
-            version = System.getenv("VERSION") ?: "0.1.0"
+            version = System.getenv("VERSION") ?: "0.2.0"
             afterEvaluate { from(components["release"]) }
         }
     }
