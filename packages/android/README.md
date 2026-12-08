@@ -11,7 +11,7 @@ The chat screen, the agent loop and the connection to the Osonai server are one 
 own tool functions. They run in the host app, with the host app's own signed-in user token. The token never
 goes to the chat page. The bridge protocol is in `docs/mobile.md`.
 
-Coordinates: `com.github.zohidjon-m:osonai:0.1.0` on [JitPack](https://jitpack.io/#zohidjon-m/osonai). It depends
+Coordinates: `com.github.Oson-ai:osonai:0.1.0` on [JitPack](https://jitpack.io/#Oson-ai/osonai). It depends
 on `kotlinx-coroutines-android` 1.9.0 (as `api`) and `kotlin-stdlib` 2.1.20.
 
 ## Install
@@ -32,7 +32,7 @@ on `kotlinx-coroutines-android` 1.9.0 (as `api`) and `kotlin-stdlib` 2.1.20.
 
    ```kotlin
    dependencies {
-       implementation("com.github.zohidjon-m:osonai:0.1.0")
+       implementation("com.github.Oson-ai:osonai:0.1.0")
    }
    ```
 
