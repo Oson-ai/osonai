@@ -1,6 +1,6 @@
 {
   "name": "osonai",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Add the Osonai assistant to your app or website. Maps its features into tools the assistant can call, installs the SDK and adds the chat screen. Your code is read locally by your own Claude Code and goes nowhere else.",
   "author": {
     "name": "Osonai"
@@ -13,11 +13,11 @@
     "mobile",
     "web"
   ],
-  "homepage": "https://github.com/zohidjon-m/osonai",
-  "repository": "https://github.com/zohidjon-m/osonai",
+  "homepage": "https://github.com/Oson-ai/osonai",
+  "repository": "https://github.com/Oson-ai/osonai",
   "license": "MIT",
   "icon": "./.claude-plugin/icon.png",
-  "documentationUrl": "https://github.com/zohidjon-m/osonai/tree/main/plugin",
-  "supportUrl": "https://github.com/zohidjon-m/osonai/issues",
-  "privacyPolicyUrl": "https://github.com/zohidjon-m/osonai/blob/main/PRIVACY.md"
+  "documentationUrl": "https://github.com/Oson-ai/osonai/tree/main/plugin",
+  "supportUrl": "https://github.com/Oson-ai/osonai/issues",
+  "privacyPolicyUrl": "https://github.com/Oson-ai/osonai/blob/main/PRIVACY.md"
 }

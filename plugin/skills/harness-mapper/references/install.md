@@ -86,8 +86,8 @@ as the Website section shows.
 ## Android
 
 1. **Dependency:** add `maven("https://jitpack.io")` to the repositories in `settings.gradle.kts` (if it isn't
-   there), and `implementation("com.github.zohidjon-m:osonai:b5fc2566eb")` to the app module. The version is the
-   commit of release 0.1.0, so the build is pinned to exactly that code.
+   there), and `implementation("com.github.Oson-ai:osonai:0670fdd347")` to the app module. The version is the
+   commit of release 0.2.0, so the build is pinned to exactly that code.
 2. **Config:** `OSONAI_URL` and `OSONAI_APP_KEY` as `buildConfigField`s (or the app's own config object).
 3. **Manifest and design:** copy `harness/manifest.json` and `harness/design.json` into
    `app/src/main/assets/osonai/`. Say that the copies must be refreshed when the harness changes (or add a
@@ -102,8 +102,8 @@ as the Website section shows.
 
 ## iOS
 
-1. **Dependency:** the Swift package `https://github.com/zohidjon-m/osonai` at commit
-   `b5fc2566eb67be4f17eb4270dc0088fa71f60a4c` (release 0.1.0; in Xcode the dependency rule "Commit", in
+1. **Dependency:** the Swift package `https://github.com/Oson-ai/osonai` at commit
+   `0670fdd347946b2d5d6b6698a7535fc667ebed2e` (release 0.2.0; in Xcode the dependency rule "Commit", in
    `Package.swift` `revision:`), product `OsonaiSDK`.
    Editing `project.pbxproj` by hand breaks projects: tell the developer to add it (Xcode → File → Add Package
    Dependencies), unless the app uses `Package.swift` or XcodeGen / Tuist, where you add it in that file.
