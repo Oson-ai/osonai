@@ -15,7 +15,7 @@ Angular and others, or pages that the server renders).
 In your app's repository:
 
 ```
-/plugin marketplace add zohidjon-m/osonai
+/plugin marketplace add Oson-ai/osonai
 /plugin install osonai@osonai
 /osonai:setup osk_pub_...
 ```
@@ -66,12 +66,12 @@ these to the language model provider it uses (currently DeepSeek) to write the r
 - The tools run on the phone with the user's own login; the server never gets your backend credentials.
 - Tools that delete data always ask the user on the phone first.
 
-The full privacy policy: https://github.com/zohidjon-m/osonai/blob/main/PRIVACY.md
+The full privacy policy: https://github.com/Oson-ai/osonai/blob/main/PRIVACY.md
 
 ## More
 
-- The SDKs, the GitHub Action and the full docs: https://github.com/zohidjon-m/osonai
-- Questions and problems: https://github.com/zohidjon-m/osonai/issues
+- The SDKs, the GitHub Action and the full docs: https://github.com/Oson-ai/osonai
+- Questions and problems: https://github.com/Oson-ai/osonai/issues
 
 ## License
 
