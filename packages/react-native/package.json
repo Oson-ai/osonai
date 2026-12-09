@@ -1,14 +1,14 @@
 {
   "name": "@osonai/react-native",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Osonai chat for React Native apps: <OsonaiChat> hosts the Osonai chat bundle in react-native-webview and runs the app's own tool functions.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zohidjon-m/osonai.git",
+    "url": "git+https://github.com/Oson-ai/osonai.git",
     "directory": "packages/react-native"
   },
-  "homepage": "https://github.com/zohidjon-m/osonai/tree/main/packages/react-native#readme",
+  "homepage": "https://github.com/Oson-ai/osonai/tree/main/packages/react-native#readme",
   "keywords": [
     "react-native",
     "ai",

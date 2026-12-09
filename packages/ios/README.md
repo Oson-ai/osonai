@@ -14,18 +14,18 @@ the chat page. The bridge protocol is in `docs/mobile.md`.
 
 ## Install
 
-The package is the repository `https://github.com/zohidjon-m/osonai` (its `Package.swift` is at the root).
+The package is the repository `https://github.com/Oson-ai/osonai` (its `Package.swift` is at the root).
 
-**Xcode**: File → Add Package Dependencies… → enter `https://github.com/zohidjon-m/osonai` → "Up to Next
-Major Version" from `0.1.0` → add the library `OsonaiSDK` to your app target.
+**Xcode**: File → Add Package Dependencies… → enter `https://github.com/Oson-ai/osonai` → "Up to Next
+Major Version" from `0.2.0` → add the library `OsonaiSDK` to your app target.
 
 **XcodeGen**:
 
 ```yaml
 packages:
   OsonaiSDK:
-    url: https://github.com/zohidjon-m/osonai
-    from: 0.1.0
+    url: https://github.com/Oson-ai/osonai
+    from: 0.2.0
 targets:
   YourApp:
     dependencies:
@@ -35,7 +35,7 @@ targets:
 **Package.swift**:
 
 ```swift
-dependencies: [.package(url: "https://github.com/zohidjon-m/osonai", from: "0.1.0")],
+dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.2.0")],
 targets: [.target(name: "YourApp", dependencies: [.product(name: "OsonaiSDK", package: "osonai")])]
 ```
 
