@@ -19,9 +19,9 @@ as the Website section shows.
 
 ## React Native
 
-1. **Dependencies:** `npm install --save-exact @osonai/react-native@0.1.0 react-native-webview` (or the app's
-   package manager, with the exact version). Then check that the lockfile records `@osonai/react-native` 0.1.0 with
-   integrity `sha512-EVfuHdA4UrF6i+5gU39nQD+q6jLlo4L80cM8Dr6kO4qmIb3zjQuV3W7kxLOOIyi4pPxQn7Hz28c2Osixe6k/cQ==`;
+1. **Dependencies:** `npm install --save-exact @osonai/react-native@0.2.0 react-native-webview` (or the app's
+   package manager, with the exact version). Then check that the lockfile records `@osonai/react-native` 0.2.0 with
+   integrity `sha512-PiZPu2R55I7cwGgbYuFy0YIHSIBZ/pNZWZYRcLyCrMB2GCMi54TdPbhu789XKtlgSCb9H42UifprBjh4zExgTA==`;
    if it records anything else, stop and tell the developer.
    Then, if the app has an `ios/` folder: `cd ios && pod install` (macOS only; otherwise tell
    the developer to run it).
