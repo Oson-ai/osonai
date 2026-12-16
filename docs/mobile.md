@@ -62,7 +62,8 @@ Host → page: the host evaluates `window.__osonai.receive(<str>)`, where `<str>
 string literal (`JSON.stringify(JSON.stringify(msg))`). The page queues nothing before `ready`: the host waits
 for `ready`, then sends `init`. Every host keeps `send` and `reset` calls made before `ready` in a queue and sends
 them, in order, right after `init` (`context` does not wait: `init` carries the latest one). The page itself keeps a
-`send` or `reset` that comes during a turn and runs it, in order, when the turn ends.
+`send` or `reset` that comes during a turn and runs it, in order, when the turn ends. The web script sends no
+`reset`: it loads the chat page again, so a running turn stops at once and nothing of the old conversation stays.
 
 **The bridge key.** Each host makes one random key per web view (16 random bytes as hex) and sends it in `init`
 as `config.bridgeKey`. From then on, every page → host message carries it as `key`, and the host drops any message
@@ -81,9 +82,11 @@ ignores; the key never changes for the life of the web view. iOS also drops ever
 | page → host | `tool_call` | `id`, `name`, `args` | run the host app's function for tool `name`; `args` are already validated, resolved and bound by the Harness (host app function argument names, for example `productId`) |
 | host → page | `tool_result` | `id`, `ok`, `output` or `error` | the result; `error` is a plain message the model can read |
 | host → page | `context` | `context` | what is on screen now (replaces the old context) |
+| host → page | `theme` | `mode` | the website switched between light and dark (only the web script sends it) |
 | host → page | `send` | `text` | send a user message, as if typed |
 | host → page | `reset` | | start a new conversation |
 | page → host | `turn_end` | `text`, `tools` (names of tools run in the turn) | a turn finished; the host can refresh its screens. With `views`, `text` is the reply without its views, and a button in a view that ran a tool also sends one, with `text` `""` |
+| page → host | `confirm` | | the chat asks the user to confirm a tool; the web script opens a closed chat panel |
 | page → host | `close` | | the user tapped the close button |
 | page → host | `open` | `kind`, `id` | the user tapped a chat card whose manifest view has `open`, for example `kind` `product`, `id` `p_101`; the host app may open its own screen for it. Each host calls `onOpen(kind, id)` |
 | page → host | `user_id` | `user_id` | the server issued this user id (a first launch, or it replaced an unknown id): save it and pass it as `config.userId` from now on. Sent only when it changed |
@@ -132,7 +135,8 @@ See [User identity](#user-identity).
 `debug` (optional, default false): when true, the page sends its trace lines to the host as `log` messages.
 `tools` lists the tools the host registered. The page binds each one in the Harness to a function that sends
 `tool_call` and waits for the `tool_result` with the same `id`. A host that has no function for a name answers
-`ok: false`. `theme.mode` is `light`, `dark` or `system`.
+`ok: false`. `theme.mode` is `light`, `dark` or `system`. When a website gives no mode, the web script sends the look
+of the page.
 
 `strings` (optional, for example `{ "notNow": "Hozir emas" }`): replaces built-in texts of the chat screen, by key.
 Every built-in text is in `STRINGS` in `packages/embed/src/ui.ts`, in English; a key the host leaves out keeps its
@@ -177,7 +181,12 @@ has no texts, cards or numbers that are made for one host app.
   iOS gives the bare word as its own text node; Android gives the whole line as one node (the line takes the
   focus, `tabindex="-1"`), so a flow waits for `.*Confirmed.*`. No live buttons stay in the history.
 - The input: a text area with the `placeholder`, HTML id `osonai-input`. Return makes a new line on a phone
-  (`enterkeyhint="enter"`); Enter sends on a hardware keyboard.
+  (`enterkeyhint="enter"`); Enter sends on a hardware keyboard. While a turn runs, the message waits above the input
+  and goes out when the turn ends; New chat drops it. With a mouse, the input has the focus when the chat opens.
+- Escape does the same as the Close button, when there is one (`showClose`).
+- An error shows its reason only when the user can do something with it (no network, the daily limit, an expired
+  conversation, a wrong key). An error of the Osonai server shows as "Something went wrong"; the host gets the whole
+  text in `error`.
 - One button, HTML id `osonai-send`, in the same place: its text is `Send` when no turn runs (always enabled,
   also with an empty input) and `Stop` while a turn runs. Stop ends the turn: the reply keeps its text and is marked
   `Stopped` with a `Continue` chip (it sends "Continue"); a card that waits answers `Cancelled`.
@@ -199,17 +208,27 @@ line `` ``` ``.
   or the bridge key) and a CSP that blocks every network request except pictures (`img-src`) from `imageOrigins`.
   The rules tell the model which picture addresses work; a picture that can't load is hidden, not shown as a broken
   icon. Its colors are CSS variables from `design`
-  (`--primary`, `--bg`, `--text`, `--surface`, `--muted`, `--border`, `--primary-soft`, `--radius`, `--font`), light
-  and dark; a forced `theme.mode` picks one.
+  (`--primary`, `--bg`, `--text`, `--surface`, `--muted`, `--border`, `--primary-soft`, `--radius`, `--font`) plus
+  `--success`, `--warning`, `--danger` and their `-soft` backgrounds, light and dark; a forced `theme.mode` picks one.
+  Text in `--primary` gets `--primary-text`. Each text color is made darker or lighter until it is readable.
 - A view's script has `window.osonai`:
   - `osonai.run(tool, args)`: one tool call through the Harness, like a call the model makes (validation, resolvers,
     the confirmation card, the host's `tool_call`). It resolves to `{ok, output, error}`; `output` is the
-    `output_fields` copy the model gets. A card for it shows at the end of the chat. The host gets a `turn_end` with
+    `output_fields` copy the model gets, with its row counts ([harness.md](harness.md)). A card for it shows at the end of the chat. The host gets a `turn_end` with
     the tool. The model hears of these runs with the next message ("Meanwhile I did this myself in the app: …").
   - `osonai.say(text)`: sends `text` as a user message.
   - `osonai.render(target, request)`: one model turn, not shown in the chat, whose reply is one view; the page puts it
     into `target` (an element or a selector) and runs its scripts.
-- A tap waits while a reply runs, and runs when it ends; taps and messages run one at a time, in order.
+- The tapped element pulses and ignores more taps until its action ends. A failure shows under it, when the view does
+  not show it. So does a result that the view does not use: the model draws the data of a `read` tool there, and a
+  finished change shows ✓. When the element looks tappable and has no code, or its code breaks, the model draws what it
+  opens under it; a second tap closes it.
+- When a view's script stops while the view opens, the page asks the model once for the whole view again and replaces
+  it. The view shows the loading bars until then. A part that `osonai.render` put into a view gets one more try too.
+- The rules tell the model never to calculate in its head: the view's script adds, subtracts and counts.
+- A button that only calls the app (`osonai.run` of a tool without a confirmation) runs at once, also while a reply
+  runs; calls that change something run one at a time, in order. A message, a render and a tool that asks for
+  confirmation wait until the reply ends.
 - The model's views replace the manifest's template cards: with `views`, the page sends the manifest without `view`
   entries, so it draws no cards and the server does not tell the model to keep its answer to one sentence.
 - Views are 1,300–2,400 output tokens. The Osonai server's default output limit, `OSONAI_MAX_OUTPUT_TOKENS=1024`,

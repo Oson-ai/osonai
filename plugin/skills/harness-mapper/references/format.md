@@ -117,7 +117,7 @@ A shop app, three tools:
 | `bound` | keyed by the function's argument name: `{ "from": "context.<name>" }`, plus `overridable` or `overridable_by` for a default the user may replace |
 | `fixed` | constants at the call site |
 | `resolve` | name param → `{ resolver, to_param }` |
-| `output_fields` | allowlist; required on `read` and `write` |
+| `output_fields` | allowlist of field paths (`name`, `data.name`, `items[].name`); required on every tool; `[]` sends nothing |
 | `binding` | `target`: the exact function (`api.addToCart`); `file`: where it is defined; `call_type`: `api_client` · `store_action` · `mutation` · `navigation` · `local` · `raw_http` |
 | `sources` | one short line per UI entry point: `"<screen file> — <label the user sees>"` |
 | `view` | optional; see below |
@@ -193,7 +193,8 @@ export const tools: Record<string, Tool> = {
 
 ### Website — `harness/bindings.ts` (or `bindings.js`)
 
-Also export `site`: `navigate` tools and taps on chat cards change the page with `site.go`.
+Also export `site`: `navigate` tools and taps on chat cards open a page with `site.go(path)`. Wait for it: it ends when
+the page is open, and only then may the tool say so.
 
 ```ts
 // Osonai tools: one function per tool in harness/manifest.json.
@@ -201,8 +202,8 @@ import { api } from '../src/lib/api';
 
 type Tool = (args: Record<string, any>) => unknown;
 
-/** Changes the page. The chat component sets it to the site's router; without one, it loads the page. */
-export const site = { go: (path: string) => location.assign(path) };
+/** Opens a page. The chat file (osonai.ts) gives it the site's router; without one, the browser loads the page. */
+export const site = { go: (path: string): unknown => location.assign(path) };
 
 export const tools: Record<string, Tool> = {
   // /products: search box
@@ -225,8 +226,8 @@ export const tools: Record<string, Tool> = {
     return { saved: true };
   },
   // Header: "Orders"
-  open_orders: () => {
-    site.go('/orders');
+  open_orders: async () => {
+    await site.go('/orders');
     return { opened: true };
   },
 };
@@ -289,5 +290,8 @@ The app's look, so the chat's cards match it. Take the values from the app's the
   "style": "clean iOS look: rounded cards, system font, blue accents"
 }
 ```
+
+`dark`: only when the app itself can turn dark (a switch, or it follows the device). A dark block in the CSS that
+nothing turns on does not count.
 
 `style` is one line on the overall feel, in words a designer would use.

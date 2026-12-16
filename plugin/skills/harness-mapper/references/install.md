@@ -148,7 +148,12 @@ shows as a floating chat button in the bottom right corner of every page.
      // product: (id) => `/products/${encodeURIComponent(id)}`,
    };
 
-   type Chat = { setContext(context: Record<string, unknown>): void; destroy(): void };
+   type Chat = {
+     setContext(context: Record<string, unknown>): void;
+     go(path: string): Promise<void>;
+     reset(): void;
+     destroy(): void;
+   };
    declare global {
      interface Window { Osonai?: { mount(options: Record<string, unknown>): Chat } }
    }
@@ -169,11 +174,14 @@ shows as a floating chat button in the bottom right corner of every page.
      }));
    }
 
-   /** Shows the floating chat button. Call it once, in the browser, after the page shows. */
-   export function startOsonai() {
+   /**
+    * Shows the floating chat button. Call it once, in the browser, after the page shows.
+    * go: changes the page with the site's router, and returns the router's promise when it gives one.
+    */
+   export function startOsonai(go: (path: string) => unknown = (path) => location.assign(path)) {
      let chat: Chat | undefined;
      let stopped = false;
-     loadScript().then(
+     const started = loadScript().then(
        () => {
          if (stopped || !window.Osonai) return;
          chat = window.Osonai.mount({
@@ -187,17 +195,22 @@ shows as a floating chat button in the bottom right corner of every page.
            views: true,
            title: '__TITLE__',
            context: contextNow(),
+           go,
            onOpen: (kind: string, id: string) => {
              const page = PAGES[kind];
              if (page) site.go(page(id));
            },
          });
+         // From now on a line at the top of the site shows while a page opens, and site.go ends when it is open.
+         site.go = chat.go;
        },
        (e: Error) => console.warn(e.message),
      );
      return {
        /** Call after the site changes the page without a full page load. */
        pageChanged: () => chat?.setContext(contextNow()),
+       /** Call when the user signs out: the next person gets a new, empty chat. */
+       signedOut: () => void started.then(() => chat?.reset()),
        /** Removes the chat button and the chat. */
        stop: () => {
          stopped = true;
@@ -218,8 +231,8 @@ shows as a floating chat button in the bottom right corner of every page.
    ```
 
 2. **Start it on every page.** Add it in one place that every page uses, and that runs in the browser
-   after the page shows. Call `startOsonai()` once, call `pageChanged()` after each page change without a
-   full page load, call `stop()` when that place goes away, and set `site.go` to the site's router.
+   after the page shows. Call `startOsonai(go)` once with the site's router, call `pageChanged()` after each
+   page change without a full page load, and call `stop()` when that place goes away.
    - **Next.js (App Router):** write this file as `OsonaiChat.tsx` next to the site's other components,
      and render `<OsonaiChat />` once inside `<body>` of the root `app/layout.tsx`. Replace `__HARNESS__`
      with the import path of `harness/`. Pages Router: the same file, from `next/router`
@@ -231,15 +244,13 @@ shows as a floating chat button in the bottom right corner of every page.
      import { useEffect, useRef } from 'react';
      import { usePathname, useRouter } from 'next/navigation';
      import { startOsonai } from '__HARNESS__/osonai';
-     import { site } from '__HARNESS__/bindings';
 
      export function OsonaiChat() {
        const router = useRouter();
        const pathname = usePathname();
        const chat = useRef<ReturnType<typeof startOsonai> | null>(null);
        useEffect(() => {
-         site.go = (path) => router.push(path);
-         chat.current = startOsonai();
+         chat.current = startOsonai((path) => router.push(path));
          return () => chat.current?.stop();
        }, [router]);
        useEffect(() => chat.current?.pageChanged(), [pathname]);
@@ -248,13 +259,13 @@ shows as a floating chat button in the bottom right corner of every page.
      ```
    - **React without Next.js** (Vite, Create React App, Remix): the same component without `'use client'`,
      with the site's router (`useNavigate()` and `useLocation().pathname` for React Router), rendered once
-     in the root component or the root route. No router: leave `site.go` and the second `useEffect` out.
-   - **Vue, Nuxt:** in `App.vue` (Nuxt: `app.vue`): `onMounted` → `site.go = (p) => router.push(p)` and
-     `startOsonai()`; `watch(() => route.fullPath, () => chat.pageChanged())`; `onBeforeUnmount` → `stop()`.
-   - **SvelteKit:** in `src/routes/+layout.svelte`: `onMount` → `site.go = (p) => goto(p)`, `startOsonai()`,
-     and return `stop`; `afterNavigate(() => chat?.pageChanged())`.
-   - **Angular:** in the root component: `afterNextRender` → `site.go = (p) => router.navigateByUrl(p)` and
-     `startOsonai()`; `router.events` with `NavigationEnd` → `pageChanged()`; `ngOnDestroy` → `stop()`.
+     in the root component or the root route. No router: `startOsonai()`, and leave the second `useEffect` out.
+   - **Vue, Nuxt:** in `App.vue` (Nuxt: `app.vue`): `onMounted` → `startOsonai((p) => router.push(p))`;
+     `watch(() => route.fullPath, () => chat.pageChanged())`; `onBeforeUnmount` → `stop()`.
+   - **SvelteKit:** in `src/routes/+layout.svelte`: `onMount` → `startOsonai((p) => goto(p))`, and return `stop`;
+     `afterNavigate(() => chat?.pageChanged())`.
+   - **Angular:** in the root component: `afterNextRender` → `startOsonai((p) => router.navigateByUrl(p))`;
+     `router.events` with `NavigationEnd` → `pageChanged()`; `ngOnDestroy` → `stop()`.
    - **Solid, Astro, others:** the same calls in the root layout's start and end hooks.
    - **Pages that the server renders:** one module script in the base template that every page uses
      (Django `base.html`, Rails `application.html.erb`, Laravel layout), with the static path of the server:
@@ -265,7 +276,20 @@ shows as a floating chat button in the bottom right corner of every page.
        startOsonai();
      </script>
      ```
-3. **Typecheck or build:** the site's own command (`references/stacks.md`, Website).
+3. **Empty the chat at a sign-out.** The chat keeps its conversation from page to page. When the site ends a
+   session without a full page load, call `signedOut()`, or the next person sees this conversation. Cover each
+   way out: the sign-out button, and a session that ends by itself. The shortest way is one effect in the file
+   of step 2 that watches the site's signed-in user, and runs only after the site knows it:
+
+   ```tsx
+   const { user, loading } = useAuth(); // the site's own
+   useEffect(() => {
+     if (!loading && !user) chat.current?.signedOut();
+   }, [loading, user]);
+   ```
+
+   No value to watch: call it when the sign-in page shows. No sign-in on the site: skip this step.
+4. **Typecheck or build:** the site's own command (`references/stacks.md`, Website).
 
 ## Never
 

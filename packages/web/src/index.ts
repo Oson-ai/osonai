@@ -6,9 +6,11 @@
 /** One website function per tool. It gets the arguments the Harness bound (app names, for example productId). */
 export type OsonaiTool = (args: Record<string, any>) => unknown;
 
+type Mode = "light" | "dark" | "system";
+
 export interface OsonaiTheme {
   primary?: string;
-  mode?: "light" | "dark" | "system";
+  mode?: Mode;
 }
 
 /** Keeps the user id the Osonai server issued (docs/mobile.md, "User identity"). The id works like a password. */
@@ -50,6 +52,7 @@ export interface OsonaiWebOptions {
   onError?: (message: string) => void;
   /** A tap on a chat card: open the website's page of that kind for that item, for example ("product", "p_101"). */
   onOpen?: (kind: string, id: string) => void;
+  go?: (path: string) => unknown;
 }
 
 export interface OsonaiWebChat {
@@ -63,6 +66,7 @@ export interface OsonaiWebChat {
   open(): void;
   /** Floating chat button: closes the chat. In a box: does nothing. */
   close(): void;
+  go(path: string): Promise<void>;
   /** Removes the frame, the button and the message listener. */
   destroy(): void;
 }
@@ -118,59 +122,65 @@ const lum = (hex: string) => {
 };
 const onBrand = (hex: string) => ((1 + 0.05) / (lum(hex) + 0.05) >= 4.5 ? "#ffffff" : "#16181b");
 
-const ICON_CHAT = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>';
-const ICON_CLOSE = '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+const ICON_CHAT = "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z";
+const ICON_CLOSE = "M6 6l12 12M18 6 6 18";
+const ICON_AGAIN = "M20 12a8 8 0 1 1-2.6-5.9L20 8.5M20 3.5v5h-5";
 
-// Inside a closed shadow root, so the website's CSS cannot change it. The panel's background is the chat page's
-// own page color, shown while the chat page loads.
+function icon(path: string): Element {
+  const make = (tag: string, attributes: Record<string, string>) => {
+    const e = document.createElementNS("http://www.w3.org/2000/svg", tag);
+    for (const [k, v] of Object.entries(attributes)) e.setAttribute(k, v);
+    return e;
+  };
+  const svg = make("svg", { viewBox: "0 0 24 24", width: "24", height: "24", fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round", "aria-hidden": "true" });
+  svg.append(make("path", { d: path }));
+  return svg;
+}
+
+const NARROW = "(max-width:639.98px)";
+const STILL = "(prefers-reduced-motion:reduce)";
+
 const LAUNCHER_CSS = `
 .panel{position:fixed;right:20px;bottom:88px;width:400px;height:min(640px,calc(100vh - 108px));border-radius:16px;overflow:hidden;
   background:var(--bg);box-shadow:0 0 0 1px var(--edge),0 12px 40px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.12);
   visibility:hidden;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s,visibility 0s .2s}
 .panel.open{visibility:visible;opacity:1;transform:none;transition:opacity .2s,transform .2s}
-.light{--bg:#ffffff;--edge:rgba(0,0,0,.08)}.dark{--bg:#121315;--edge:rgba(255,255,255,.16)}
-.system{--bg:#ffffff;--edge:rgba(0,0,0,.08)}@media (prefers-color-scheme:dark){.system{--bg:#121315;--edge:rgba(255,255,255,.16)}}
+.light{--bg:#ffffff;--edge:rgba(0,0,0,.08);color:#16181b}.dark{--bg:#121315;--edge:rgba(255,255,255,.16);color:#f2f3f5}
+.system{--bg:#ffffff;--edge:rgba(0,0,0,.08);color:#16181b}@media (prefers-color-scheme:dark){.system{--bg:#121315;--edge:rgba(255,255,255,.16);color:#f2f3f5}}
 .launcher{all:initial;position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;cursor:pointer;
   display:grid;place-items:center;background:var(--brand);color:var(--on-brand);
   box-shadow:0 4px 14px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.12);transition:transform .1s}
 .launcher:active{transform:scale(.96)}
 .launcher:focus-visible{outline:3px solid var(--brand);outline-offset:3px}
-@media (max-width:639.98px){.panel{inset:0;width:auto;height:auto;border-radius:0}.panel.open~.launcher{display:none}}
-@media (prefers-reduced-motion:reduce){.panel,.panel.open,.launcher{transition:none}}`;
+@media ${NARROW}{.panel{inset:0;width:auto;height:auto;border-radius:0}.panel.open.ready~.launcher{display:none}}
+@media ${STILL}{.panel,.panel.open,.launcher{transition:none}}`;
 
-/**
- * The floating chat button and its panel. The frame loads on the first open and stays loaded after a close,
- * so the conversation stays.
- */
-function launcher(options: OsonaiWebOptions, frame: HTMLIFrameElement, load: () => void) {
+function launcher(options: OsonaiWebOptions, panel: HTMLElement, frame: HTMLIFrameElement, onOpen: () => void) {
   const host = document.createElement("div");
   host.setAttribute("data-osonai", "");
   host.style.cssText = "all:initial !important;position:fixed !important;z-index:2147483000 !important";
   const root = host.attachShadow({ mode: "closed" });
   const brand = hexOf(options.theme?.primary);
-  const mode = options.theme?.mode === "light" || options.theme?.mode === "dark" ? options.theme.mode : "system";
   const style = document.createElement("style");
   style.textContent = `:host{--brand:${brand};--on-brand:${onBrand(brand)}}${LAUNCHER_CSS}`;
-  const panel = document.createElement("div");
-  panel.className = `panel ${mode}`;
+  panel.className = "panel";
   panel.id = "osonai-panel";
-  panel.append(frame);
   const button = document.createElement("button");
   button.type = "button";
   button.className = "launcher";
   button.setAttribute("aria-label", options.strings?.openChat ?? "Open chat");
   button.setAttribute("aria-controls", panel.id);
   button.setAttribute("aria-expanded", "false");
-  button.innerHTML = ICON_CHAT;
-  root.append(style, panel, button); // the button after the panel: on a narrow screen ".panel.open~.launcher" hides it
+  button.replaceChildren(icon(ICON_CHAT));
+  root.append(style, panel, button);
   let isOpen = false;
   const open = () => {
     if (isOpen) return;
     isOpen = true;
-    load();
+    onOpen();
     panel.classList.add("open");
     button.setAttribute("aria-expanded", "true");
-    button.innerHTML = ICON_CLOSE;
+    button.replaceChildren(icon(ICON_CLOSE));
     frame.focus();
   };
   const close = () => {
@@ -178,33 +188,119 @@ function launcher(options: OsonaiWebOptions, frame: HTMLIFrameElement, load: () 
     isOpen = false;
     panel.classList.remove("open");
     button.setAttribute("aria-expanded", "false");
-    button.innerHTML = ICON_CHAT;
+    button.replaceChildren(icon(ICON_CHAT));
     button.focus();
   };
   button.addEventListener("click", () => (isOpen ? close() : open()));
   document.body.append(host);
-  return { open, close, remove: () => host.remove() };
+  const hide = (on: boolean) => host.style.setProperty("display", on ? "none" : "block", "important");
+  const setMode = (mode: Mode) => {
+    panel.classList.remove("light", "dark", "system");
+    panel.classList.add(mode);
+  };
+  return { open, close, hide, setMode, remove: () => host.remove() };
 }
 
-/** Shows the chat on this page. See OsonaiWebOptions; the handle sends, resets and removes it. */
+const LOOK_AT = [[0.5, 0.5], [0.5, 0.15], [0.5, 0.85], [0.25, 0.5], [0.05, 0.5]] as const;
+
+function pageMode(): "light" | "dark" {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const dot = canvas.getContext("2d", { willReadFrequently: true })!;
+  const isDark = ([x, y]: readonly [number, number]) => {
+    for (const el of document.elementsFromPoint(innerWidth * x, innerHeight * y)) {
+      if (el.hasAttribute("data-osonai")) continue;
+      dot.clearRect(0, 0, 1, 1);
+      dot.fillStyle = getComputedStyle(el).backgroundColor;
+      dot.fillRect(0, 0, 1, 1);
+      const [r, g, b, a] = dot.getImageData(0, 0, 1, 1).data;
+      if (a! > 250) return 0.299 * r! + 0.587 * g! + 0.114 * b! < 110;
+    }
+    return false;
+  };
+  return LOOK_AT.filter(isDark).length > LOOK_AT.length / 2 ? "dark" : "light";
+}
+
+function waitSign(text: string, onAgain: () => void) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.style.cssText =
+    "position:absolute;inset:0;width:100%;height:100%;display:grid;place-content:center;justify-items:center;gap:12px;margin:0;padding:24px;border:0;background:none;color:inherit;font:15px/1.45 system-ui,sans-serif;cursor:pointer";
+  button.onclick = onAgain;
+  const show = (failed: boolean) => {
+    button.inert = !failed;
+    const arrow = icon(ICON_AGAIN);
+    button.replaceChildren(arrow);
+    if (failed) button.append(text);
+    else if (!matchMedia(STILL).matches) arrow.animate({ rotate: ["0deg", "360deg"] }, { duration: 1000, iterations: Infinity });
+  };
+  return { button, show };
+}
+
+function movingLine(color: string): HTMLElement {
+  const line = document.createElement("div");
+  line.setAttribute("aria-hidden", "true");
+  line.style.cssText = `all:initial;position:fixed;top:0;left:0;width:100%;height:3px;z-index:2147483001;pointer-events:none;background:linear-gradient(90deg,transparent,${color},transparent) 0 0/100% 100% no-repeat`;
+  document.body.append(line);
+  if (!matchMedia(STILL).matches) {
+    line.style.backgroundSize = "40% 100%";
+    line.animate([{ backgroundPosition: "-67% 0" }, { backgroundPosition: "167% 0" }], { duration: 1100, iterations: Infinity });
+  }
+  return line;
+}
+
+async function addressChanged(from: string, longest: number): Promise<boolean> {
+  const end = Date.now() + longest;
+  while (location.href === from && Date.now() < end) await new Promise((r) => setTimeout(r, 50));
+  return location.href !== from;
+}
+
+const KEPT_MS = 2000;
+const kept = new Map<string, (options: OsonaiWebOptions) => OsonaiWebChat>();
+
 export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   for (const name of ["runtimeUrl", "appKey", "manifest", "tools"] as const) {
     if (!options?.[name]) throw new Error(`Osonai.mount: the option "${name}" is missing.`);
   }
   const base = options.runtimeUrl.replace(/\/+$/, "");
+  const app = `${base} ${options.appKey}`;
+  const floating = !options.container;
+  if (floating && kept.has(app)) return kept.get(app)!(options);
   const runtimeOrigin = new URL(base).origin;
-  const store = options.userIdStore ?? pageStore;
+  const store = () => options.userIdStore ?? pageStore;
   const key = newBridgeKey();
   let context = options.context ?? {};
-  let ready = false; // true from init on: messages go to the page; before it, send and reset wait in the queue
-  let generation = 0; // counts starts, so an init that waited for the user id store does not follow a newer ready
+  let ready = false;
+  let generation = 0;
   const queue: object[] = [];
 
-  const floating = !options.container;
+  const box = document.createElement("div");
   const frame = document.createElement("iframe");
+  box.append(frame);
+  let failed = false;
+  let slow: ReturnType<typeof setTimeout> | undefined;
   const load = () => {
-    if (!frame.getAttribute("src")) frame.src = `${base}/chat.html`;
+    failed = false;
+    frame.src = `${base}/chat.html`;
+    frame.style.opacity = "0";
+    box.classList.remove("ready");
+    sign.show(false);
+    box.append(sign.button);
+    clearTimeout(slow);
+    slow = setTimeout(() => {
+      failed = true;
+      sign.show(true);
+    }, 3000);
   };
+  const loadOnce = () => {
+    if (!frame.src || failed) load();
+  };
+  const sign = waitSign(options.strings?.couldNotConnect ?? "Could not connect", () => {
+    load();
+    frame.focus();
+  });
+  let show = () => {};
+  const shown = new Promise<void>((r) => (show = r));
   frame.title = options.title ?? "Osonai chat";
   frame.allow = "clipboard-write";
   frame.style.cssText = "display:block;width:100%;height:100%;border:0";
@@ -212,24 +308,69 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   const post = (msg: object) => {
     if (ready) frame.contentWindow?.postMessage(JSON.stringify({ v: 1, ...msg }), runtimeOrigin);
   };
-  const postOrQueue = (msg: object) => (ready ? post(msg) : void queue.push(msg));
   const dropped = (why: string) => options.debug && console.log(`[osonai warn] dropped a message: ${why}`);
+
+  let going: Promise<void> | undefined;
+  const changePage = async (path: string) => {
+    const from = location.href;
+    const target = new URL(path, from);
+    const samePage = location.pathname.endsWith(target.pathname);
+    if (target.href !== from) {
+      const line = movingLine(hexOf(options.theme?.primary));
+      try {
+        const change = (options.go ? options.go(path) : location.assign(path)) as PromiseLike<unknown> | undefined;
+        if (typeof change?.then === "function") await change;
+        else if (!(await addressChanged(from, samePage ? 1000 : 25000)) && !samePage) throw new Error("The page did not open.");
+      } finally {
+        line.remove();
+      }
+    }
+    if (matchMedia(NARROW).matches) panel?.close();
+  };
+  const go = (path: string) => {
+    const job = changePage(path);
+    job.catch(() => {});
+    going = job;
+    return job;
+  };
 
   const runTool = async (id: string, name: string, args: Record<string, any>) => {
     try {
       if (!Object.prototype.hasOwnProperty.call(options.tools, name)) throw new Error(`The website has no function for tool ${name}.`);
-      post({ type: "tool_result", id, ok: true, output: (await options.tools[name]!(args ?? {})) ?? null });
+      const before = going;
+      const output = (await options.tools[name]!(args ?? {})) ?? null;
+      if (going !== before) await going;
+      post({ type: "tool_result", id, ok: true, output });
     } catch (e) {
       post({ type: "tool_result", id, ok: false, error: errorText(e) });
     }
   };
 
-  // Also after a reload of the frame: it starts again from init, with the same key.
+  let mode: Mode | undefined;
+  const followPage = () => {
+    const now = options.theme?.mode ?? pageMode();
+    if (now === mode) return;
+    mode = now;
+    panel?.setMode(mode);
+    post({ type: "theme", mode });
+  };
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  const followSoon = () => {
+    clearTimeout(soon);
+    soon = setTimeout(followPage, 400);
+  };
+  const pageStyle = new MutationObserver(followSoon);
+  for (const el of [document.documentElement, document.body]) pageStyle.observe(el, { attributes: true });
+  const darkComputer = matchMedia("(prefers-color-scheme:dark)");
+  darkComputer.addEventListener("change", followSoon);
+
   const start = async () => {
     const mine = ++generation;
     ready = false;
-    const userId = await loadUserId(store);
+    const userId = await loadUserId(store());
+    await shown;
     if (mine !== generation) return;
+    followPage();
     ready = true;
     const o = options;
     post({
@@ -245,8 +386,8 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
         suggestions: o.suggestions,
         placeholder: o.placeholder,
         strings: o.strings,
-        theme: o.theme,
-        showClose: o.showClose ?? floating, // floating: the chat page's Close button closes the panel
+        theme: { ...o.theme, mode },
+        showClose: o.showClose ?? floating,
         debug: o.debug,
         userId,
         views: o.views,
@@ -256,10 +397,10 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
       },
     });
     for (const q of queue.splice(0)) post(q);
+    frame.style.opacity = "";
+    box.classList.add("ready");
   };
 
-  // Only the chat page may talk to the website: its window, its origin, and (after ready) the key. A view's
-  // script inside the chat page can post to this window too (its sandbox allows top.postMessage).
   const onMessage = (e: MessageEvent) => {
     if (e.source !== frame.contentWindow || e.origin !== runtimeOrigin) return dropped(`from ${e.origin}, not the chat frame`);
     let m: any;
@@ -271,17 +412,22 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
     if (!m || (m.type !== "ready" && m.key !== key)) return dropped(`a ${m?.type} message without the bridge key`);
     switch (m.type) {
       case "ready":
+        clearTimeout(slow);
+        failed = false;
+        sign.button.remove();
         void start();
         break;
       case "user_id":
-        // Promise.resolve: a store whose save throws or returns no promise must not break the chat.
-        if (typeof m.user_id === "string" && m.user_id) Promise.resolve().then(() => store.save(m.user_id)).catch(() => {});
+        if (typeof m.user_id === "string" && m.user_id) Promise.resolve().then(() => store().save(m.user_id)).catch(() => {});
         break;
       case "tool_call":
         void runTool(String(m.id), String(m.name), m.args);
         break;
       case "turn_end":
         options.onTurnEnd?.({ text: m.text ?? "", tools: m.tools ?? [] });
+        break;
+      case "confirm":
+        panel?.open();
         break;
       case "close":
         panel?.close();
@@ -298,31 +444,61 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
         break;
     }
   };
-  // The listener is in place before the frame loads, so its ready is never missed.
   window.addEventListener("message", onMessage);
-  // A box: the frame loads now. Floating: the frame loads on the first open of the panel.
-  const panel = floating ? launcher(options, frame, load) : undefined;
-  if (!floating) {
+  const panel = floating ? launcher(options, box, frame, () => (followPage(), loadOnce(), show())) : undefined;
+  if (floating) {
+    const preload = () => void (window.requestIdleCallback ?? setTimeout)(loadOnce);
+    if (document.readyState === "complete") preload();
+    else window.addEventListener("load", preload, { once: true });
+  } else {
+    show();
     load();
-    options.container!.appendChild(frame);
+    box.style.cssText = "position:relative;width:100%;height:100%";
+    options.container!.appendChild(box);
   }
 
-  return {
-    send: (text) => postOrQueue({ type: "send", text }),
-    reset: () => postOrQueue({ type: "reset" }),
-    // Before init only the latest context counts: init carries it.
+  let removal: ReturnType<typeof setTimeout> | undefined;
+  const remove = () => {
+    kept.delete(app);
+    generation++;
+    ready = false;
+    window.removeEventListener("message", onMessage);
+    pageStyle.disconnect();
+    darkComputer.removeEventListener("change", followSoon);
+    clearTimeout(soon);
+    clearTimeout(slow);
+    if (panel) panel.remove();
+    else box.remove();
+  };
+  const chat: OsonaiWebChat = {
+    send: (text) => (ready ? post({ type: "send", text }) : void queue.push({ type: "send", text })),
+    reset: () => {
+      queue.length = 0;
+      if (!ready) return;
+      ready = false;
+      load();
+    },
     setContext: (c) => {
       context = c ?? {};
       post({ type: "context", context });
     },
     open: () => panel?.open(),
     close: () => panel?.close(),
+    go,
     destroy: () => {
-      generation++;
-      ready = false;
-      window.removeEventListener("message", onMessage);
-      if (panel) panel.remove();
-      else frame.remove();
+      if (!panel || !box.isConnected) return remove();
+      panel.hide(true);
+      clearTimeout(removal);
+      removal = setTimeout(remove, KEPT_MS);
+      kept.set(app, (next) => {
+        clearTimeout(removal);
+        kept.delete(app);
+        options = next;
+        panel.hide(false);
+        chat.setContext(next.context ?? {});
+        return chat;
+      });
     },
   };
+  return chat;
 }
