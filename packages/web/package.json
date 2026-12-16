@@ -1,14 +1,14 @@
 {
   "name": "@osonai/web",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Osonai chat for websites: mount() shows the Osonai chat page in a frame and runs the website's own tool functions.",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/zohidjon-m/osonai.git",
+    "url": "git+https://github.com/Oson-ai/osonai.git",
     "directory": "packages/web"
   },
-  "homepage": "https://github.com/zohidjon-m/osonai/tree/main/packages/web#readme",
+  "homepage": "https://github.com/Oson-ai/osonai/tree/main/packages/web#readme",
   "keywords": [
     "web",
     "ai",

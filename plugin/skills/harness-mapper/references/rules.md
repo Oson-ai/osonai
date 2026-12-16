@@ -67,7 +67,9 @@ The SDK calls the resolver's read tool **with no arguments**, so its binding mus
 what the app shows now (the selected group or account), or list everything the user can see.
 
 The SDK does the matching on the device: one match runs, several show a choice, none asks. Set
-`"preload": true` on a resolver's read tool when the list is small and belongs to the user (folders, lists).
+`"preload": true` on a resolver's read tool when the list is small and belongs to the user (folders, lists). A
+preloaded tool runs with every message, on the sign-in page too. When the app answers a signed-out call by loading
+the sign-in page again, the user's message is lost: the tool checks the app's own sign-in state first and throws.
 
 ## 5. Kind, confirmation, status
 
@@ -88,7 +90,26 @@ Unsure between `write` and `destructive`? Choose `destructive`. Anything that ac
 The function usually returns more than the agent needs, often with personal data. `output_fields` lists
 only what the agent needs to answer or to take the next step: usually id, name, a count, a status, a price.
 Never tokens, emails, phone numbers or internal flags unless the user's request is about them. Required on
-`read` and `write` tools. (A `view` still gets the whole result; see 9.)
+every tool, of any kind: without the list, the whole result goes to the server and the model. (A `view` still
+gets the whole result; see 9.)
+
+Each entry is a path that follows the shape the function returns:
+
+```
+{ id, name, price }                          →  "id", "name", "price"
+{ data: { name, plan, card_number } }        →  "data.name", "data.plan"
+{ items: [{ name, quantity, sku }], total }  →  "items[].name", "items[].quantity", "total"
+```
+
+- A path that ends at an object or a list sends all of it. Do that only when the agent needs every field inside.
+- Never list only a wrapper (`data`, `result`, `items`, `response`): it sends everything. List the fields inside.
+  The same holds next to other fields: `["data", "status"]` still sends everything in `data`, and the check
+  does not warn about it.
+- A tool whose result the agent doesn't need (most `navigate` tools): `"output_fields": []`. It sends nothing.
+- For a card, an account or a document, list the label or the masked form the screen shows (`card_label`:
+  "KB Bank •• 9012"), never the full number.
+- Leave out IDs the agent doesn't pass on. A resolver finds an ID from a name on the device.
+- A result that is plain text has no fields to pick: bind the tool to a function that returns an object.
 
 ## 7. Names and descriptions
 
@@ -166,7 +187,8 @@ reached.
 **Warnings** (fix them too):
 
 - Names are `verb_object`: `add_to_cart`.
-- `read` and `write` tools have a non-empty `output_fields`.
+- Every tool has a non-empty `output_fields`, each entry is a path (`data.name`, `items[].name`), and the list is
+  not only a wrapper (`data`, `result`, `items`, `response`).
 - No param is an ID (`id`, `…_id`, `…Id`) unless `resolve` or `bound` fills it.
 - `binding` has `target` and a known `call_type`; `sources` has at least one line.
 - Every param has a `type` (or `enum`) and a `description`.

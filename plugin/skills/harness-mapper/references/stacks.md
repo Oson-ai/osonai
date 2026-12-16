@@ -111,10 +111,10 @@ the server renders, its URL table and templates (Django `urls.py`, Rails `config
 **Session:** the browser sends the site's cookies with each request to the same site. If the site keeps a
 token itself (`localStorage`, a store), its API client adds it: bind to the client.
 
-**Navigation from a binding:** `harness/bindings` exports `site.go(path)`, which loads the page
-(`location.assign`). The chat component of the install step changes it to the site's router when the site has
-one, so the page changes without a full load. Each full page load starts a new chat, so on a site that the
-server renders, say this in the review list next to each `navigate` tool.
+**Navigation from a binding:** `await site.go(path)` of `harness/bindings`: it ends when the page is open. The
+chat file of the install step gives it the site's router when the site has one, so the page changes without a
+full load; without a router the browser loads the page. Each full page load starts a new chat, so on a site that
+the server renders, say this in the review list next to each `navigate` tool.
 
 **Labels:** `next-intl`, `vue-i18n`, `react-intl`, `i18next`, `@angular/localize`, Django `gettext`, Rails
 `config/locales` → the text in the main language.

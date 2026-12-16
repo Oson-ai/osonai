@@ -32,7 +32,7 @@ import { mount } from "@osonai/web";
 
 **Floating chat button.** Give no `container`. A round chat button shows in the bottom right corner.
 A tap opens the chat panel. On a screen less than 640 pixels wide, the panel fills the screen. The
-chat page loads on the first tap. The website's CSS cannot change the button.
+chat page loads when the website is idle and starts on the first tap. The website's CSS cannot change the button.
 
 ```js
 const chat = mount({ runtimeUrl, appKey, manifest, tools });
@@ -71,11 +71,12 @@ The options have the same names and the same meaning as the props of `<OsonaiCha
 | `tools` | yes | |
 | `container` | no | Web only. The element that the chat fills. Without it, the floating chat button shows. |
 | `context` | no | Send a change with `setContext()`. |
-| `title`, `greeting`, `suggestions`, `placeholder`, `strings`, `theme` | no | `strings.openChat` is the name of the floating chat button for screen readers (default "Open chat"). |
+| `title`, `greeting`, `suggestions`, `placeholder`, `strings`, `theme` | no | `strings.openChat` is the name of the floating chat button for screen readers (default "Open chat"). `strings.couldNotConnect` also shows when the chat page does not load; a click tries again. Without `theme.mode`, the chat is light or dark as the page is, and changes with it; `"system"` follows the computer. |
 | `showClose` | no | Default: `true` with the floating chat button (the Close button closes the panel), `false` in a box. |
 | `debug` | no | Also logs each message that the web script drops. |
 | `userIdStore` | no | Default: the website's own `localStorage`, key `osonai.user_id`. |
 | `views`, `design`, `imageOrigins` | no | |
+| `go(path)` | no | Web only. Changes the page with the website's router. Return the router's promise when it gives one. Without `go`, the browser loads the page. |
 | `onTurnEnd`, `onClose`, `onError`, `onOpen` | no | |
 
 ## The handle
@@ -83,10 +84,11 @@ The options have the same names and the same meaning as the props of `<OsonaiCha
 | Method | What it does |
 |---|---|
 | `send(text)` | Sends a user message, as if typed. It waits until the chat page is ready. |
-| `reset()` | Starts a new conversation. |
+| `reset()` | Starts a new conversation. A running answer stops, and nothing of the old conversation stays on the page. Call it when your user signs out without a full page load, or the next person sees the old conversation. |
 | `setContext(context)` | Tells the chat what is on screen now. |
 | `open()`, `close()` | Opens or closes the floating chat panel. In a box, they do nothing. |
-| `destroy()` | Removes the chat, the button and the message listener. |
+| `go(path)` | Opens a page of the website. A line at the top of the website moves until the page is open; then the promise ends, and on a screen less than 640 pixels wide the chat panel closes. Use it in each tool that opens a page. |
+| `destroy()` | Removes the chat, the button and the message listener. With the floating chat button, a `mount()` for the same `appKey` within 2 seconds takes the chat back with its conversation, so a page change that creates your component again does not lose it. |
 
 ## Use in a framework
 

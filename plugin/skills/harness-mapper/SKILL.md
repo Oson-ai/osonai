@@ -106,11 +106,19 @@ Review (write and destructive):
 - [ ] add_to_cart — adds a product to the cart · "Add to cart" on ProductScreen
 - [ ] remove_from_cart — removes a cart line (asks the user first) · "Remove" on CartScreen
 
+Kept on the phone (the model never gets these):
+- get_profile — data.card_number, data.orders[].address
+- view_cart sends all of `items` — productId, name, quantity, unitPrice, image
+
 Not mapped:
 - Share a list — could not find where the link is made (ListScreen.tsx:88)
 
 Excluded: Checkout (payment), Delete account
 ```
+
+"Kept on the phone" has one line for each tool whose function returns a field that `output_fields` leaves out,
+and one for each tool that lists a whole object or list, with the fields inside it. The developer checks here
+that nothing private goes out. Leave the section out when there is no such tool.
 
 **Interactive:** ask which to approve. Set those to `approved`, the ones they reject to `rejected`, edit what
 they ask, run step 5 again, then go to step 7. **CI:** write the list to the file the prompt names and end.
