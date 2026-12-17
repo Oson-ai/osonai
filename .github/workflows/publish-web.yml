@@ -1,0 +1,36 @@
+name: publish @osonai/web
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Only build and check the package. Publish nothing.
+        type: boolean
+        default: true
+
+permissions: {}
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write
+    defaults:
+      run:
+        working-directory: packages/web
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 26
+          package-manager-cache: false
+      - run: npm install --no-save --ignore-scripts --no-audit --no-fund typescript@7.0.2
+      - run: npm publish
+        env:
+          npm_config_dry_run: ${{ inputs.dry_run }}
+          npm_config_loglevel: verbose
