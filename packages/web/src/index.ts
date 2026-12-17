@@ -317,11 +317,14 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
     const samePage = location.pathname.endsWith(target.pathname);
     if (target.href !== from) {
       const line = movingLine(hexOf(options.theme?.primary));
+      const listening = new AbortController();
+      const personCameBack = new Promise<true>((r) => addEventListener("pageshow", (e) => e.persisted && r(true), { signal: listening.signal }));
       try {
         const change = (options.go ? options.go(path) : location.assign(path)) as PromiseLike<unknown> | undefined;
-        if (typeof change?.then === "function") await change;
-        else if (!(await addressChanged(from, samePage ? 1000 : 25000)) && !samePage) throw new Error("The page did not open.");
+        if (typeof change?.then === "function") await Promise.race([change, personCameBack]);
+        else if (!(await Promise.race([addressChanged(from, samePage ? 1000 : 25000), personCameBack])) && !samePage) throw new Error("The page did not open.");
       } finally {
+        listening.abort();
         line.remove();
       }
     }
