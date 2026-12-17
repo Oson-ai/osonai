@@ -87,7 +87,7 @@ The options have the same names and the same meaning as the props of `<OsonaiCha
 | `reset()` | Starts a new conversation. A running answer stops, and nothing of the old conversation stays on the page. Call it when your user signs out without a full page load, or the next person sees the old conversation. |
 | `setContext(context)` | Tells the chat what is on screen now. |
 | `open()`, `close()` | Opens or closes the floating chat panel. In a box, they do nothing. |
-| `go(path)` | Opens a page of the website. A line at the top of the website moves until the page is open; then the promise ends, and on a screen less than 640 pixels wide the chat panel closes. Use it in each tool that opens a page. |
+| `go(path)` | Opens a page of the website. It refuses an address of another website. A line at the top of the website moves until the page is open; then the promise ends, and on a screen less than 640 pixels wide the chat panel closes. Use it in each tool that opens a page. |
 | `destroy()` | Removes the chat, the button and the message listener. With the floating chat button, a `mount()` for the same `appKey` within 2 seconds takes the chat back with its conversation, so a page change that creates your component again does not lose it. |
 
 ## Use in a framework

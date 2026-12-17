@@ -314,6 +314,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   const changePage = async (path: string) => {
     const from = location.href;
     const target = new URL(path, from);
+    if (target.protocol !== location.protocol || target.host !== location.host) throw new Error("go() opens only pages of this website.");
     const samePage = location.pathname.endsWith(target.pathname);
     if (target.href !== from) {
       const line = movingLine(hexOf(options.theme?.primary));
