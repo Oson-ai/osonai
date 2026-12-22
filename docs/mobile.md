@@ -41,7 +41,7 @@ token.
 | `packages/embed` | `@osonai/embed` | the chat bundle source; `npm run build -w @osonai/embed` writes `dist/osonai-chat.html` (one file, all JavaScript and CSS inline) and copies it to the three host packages below |
 | `packages/react-native` | `@osonai/react-native` | `<OsonaiChat>` on `react-native-webview`; compiled to `dist/` (JavaScript + `.d.ts`); `npm pack` gives the installable tarball |
 | `packages/ios` | Swift package `OsonaiSDK` | `Osonai` (tool registry, config) + `OsonaiChatView` (SwiftUI) / `OsonaiChatViewController` (UIKit) on `WKWebView`; iOS 15+ |
-| `packages/android` | `ai.osonai:osonai-android:0.3.0` | `Osonai` + `OsonaiChatView` on `android.webkit.WebView`; Kotlin; minSdk 24; an Android library archive (AAR), also published to Maven Local |
+| `packages/android` | `ai.osonai:osonai-android:0.2.0` | `Osonai` + `OsonaiChatView` on `android.webkit.WebView`; Kotlin; minSdk 24; an Android library archive (AAR), also published to Maven Local |
 
 The generated copies of `osonai-chat.html` inside the host packages are committed, so a consumer needs no Node.
 
@@ -132,10 +132,6 @@ one up: the server issues ids and replaces any it did not issue. The hosts keep 
 Android: SharedPreferences, React Native: the `userIdStore` prop, else the page's own `localStorage` copy).
 See [User identity](#user-identity).
 
-`keepUserId` (optional): `true` only from a host that keeps no user id (React Native without `userIdStore`). Then
-the page keeps its own copy and uses it when `userId` is missing. From any other host a missing `userId` means a new
-user: the page does not use an old copy, so the chat list never shows the previous person's chats.
-
 `debug` (optional, default false): when true, the page sends its trace lines to the host as `log` messages.
 `tools` lists the tools the host registered. The page binds each one in the Harness to a function that sends
 `tool_call` and waits for the `tool_result` with the same `id`. A host that has no function for a name answers
@@ -152,17 +148,9 @@ replaces a text the smoke flows find (below) must change its flows too.
 The same skeleton in every host app. Content comes from the model's text and the tool calls only: the screen
 has no texts, cards or numbers that are made for one host app.
 
-- A header with `title`, a Chats button (HTML id `osonai-chats`), a New chat button (it starts a new conversation,
-  like `reset`; a running turn stops first) and, when `showClose`, a close button. The close button is an icon; its
-  text `Close` is in the button (visually hidden), so a test finds it by the text `Close`.
-- Chats opens the user's chats over the conversation (HTML id `osonai-chat-list`): the 50 most recent, newest first,
-  each with its title and the time of its last message (the phone's own format; the date too when not today). The
-  open chat is marked. A tap opens the chat: its messages and views come back without tool cards, and the next
-  message continues it (a running turn stops first). `More` on a row gives `Rename` and `Delete`; Delete asks once
-  (`Not now`, `Delete`). Deleting the open chat starts a new one. After its first answer, a chat is named after the
-  user's first message (about 60 characters). The list holds only what the server keeps: about the last day
-  ([protocol.md](protocol.md#user-sessions)). New texts: `chats`, `more`, `rename`, `delete`, `noChats`, `untitled`,
-  `retry`.
+- A header with `title`, a New chat button (it starts a new conversation, like `reset`; a running turn stops first)
+  and, when `showClose`, a close button. The close button is an icon; its text `Close` is in the button (visually
+  hidden), so a test finds it by the text `Close`.
 - Before the first message: the greeting, a line that answers can be wrong, and up to 3 `suggestions` as chips.
   The chips go away at the first message.
 - On send, the user's message moves to just under the header and the reply grows below it. The view does not
