@@ -11,9 +11,7 @@ The chat screen, the agent loop and the connection to the Osonai server are one 
 own tool functions. They run in the host app, with the host app's own signed-in user token. The token never
 goes to the chat page. The bridge protocol is in `docs/mobile.md`.
 
-The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
-
-Coordinates: `com.github.Oson-ai:osonai:0.3.0` on [JitPack](https://jitpack.io/#Oson-ai/osonai). It depends
+Coordinates: `com.github.Oson-ai:osonai:0.2.0` on [JitPack](https://jitpack.io/#Oson-ai/osonai). It depends
 on `kotlinx-coroutines-android` 1.9.0 (as `api`) and `kotlin-stdlib` 2.1.20.
 
 ## Install
@@ -34,12 +32,12 @@ on `kotlinx-coroutines-android` 1.9.0 (as `api`) and `kotlin-stdlib` 2.1.20.
 
    ```kotlin
    dependencies {
-       implementation("com.github.Oson-ai:osonai:0.3.0")
+       implementation("com.github.Oson-ai:osonai:0.2.0")
    }
    ```
 
 **From source:** `cd packages/android && ./gradlew :osonai:publishToMavenLocal` (JDK 17) writes
-`ai.osonai:osonai-android:0.3.0` to Maven Local; add `mavenLocal()` to your repositories and use those coordinates.
+`ai.osonai:osonai-android:0.2.0` to Maven Local; add `mavenLocal()` to your repositories and use those coordinates.
 
 The steps that built Bozor, our test app, in `examples/shop/android` (Android Gradle Plugin 8.11.0, Kotlin
 2.1.20, Gradle 8.14.3, compileSdk 35):

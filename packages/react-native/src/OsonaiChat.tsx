@@ -136,11 +136,11 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
     }
   };
 
-  // Why: ready stays false until init is out, so send and reset wait in the queue and nothing reaches the page first.
+  // ready stays false until init is out, so nothing reaches the page before it (send and reset wait in the queue).
   const start = async () => {
     const mine = generation.current;
     const userId = await loadUserId(latest.current.userIdStore);
-    if (mine !== generation.current) return;
+    if (mine !== generation.current) return; // the WebView was replaced meanwhile; its own ready starts it
     const p = latest.current;
     ready.current = true;
     post({
@@ -160,7 +160,6 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
         showClose: p.showClose,
         debug: p.debug,
         userId,
-        ...(p.userIdStore ? {} : { keepUserId: true }),
         views: p.views,
         design: p.design,
         imageOrigins: p.imageOrigins,
