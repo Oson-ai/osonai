@@ -7,6 +7,8 @@ agent loop and talks to the Osonai server. Your website gives only the tool func
 function calls your own API with the signed-in user's own session. That session never goes into the
 chat page. Only the tool results go there.
 
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
+
 ## Install
 
 With a script tag:

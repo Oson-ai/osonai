@@ -12,12 +12,14 @@ The chat screen, the agent loop and the connection to the Osonai server are one 
 tool functions. They run in the host app, with the host app's own signed-in user token. The token never goes to
 the chat page. The bridge protocol is in `docs/mobile.md`.
 
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
+
 ## Install
 
 The package is the repository `https://github.com/Oson-ai/osonai` (its `Package.swift` is at the root).
 
 **Xcode**: File → Add Package Dependencies… → enter `https://github.com/Oson-ai/osonai` → "Up to Next
-Major Version" from `0.2.0` → add the library `OsonaiSDK` to your app target.
+Major Version" from `0.3.0` → add the library `OsonaiSDK` to your app target.
 
 **XcodeGen**:
 
@@ -25,7 +27,7 @@ Major Version" from `0.2.0` → add the library `OsonaiSDK` to your app target.
 packages:
   OsonaiSDK:
     url: https://github.com/Oson-ai/osonai
-    from: 0.2.0
+    from: 0.3.0
 targets:
   YourApp:
     dependencies:
@@ -35,7 +37,7 @@ targets:
 **Package.swift**:
 
 ```swift
-dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.2.0")],
+dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.3.0")],
 targets: [.target(name: "YourApp", dependencies: [.product(name: "OsonaiSDK", package: "osonai")])]
 ```
 

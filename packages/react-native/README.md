@@ -10,6 +10,8 @@ Only the tool results go there.
 
 The bridge between the host app and the page is in `docs/mobile.md` of the Osonai SDK repository.
 
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
+
 ## Install in your app
 
 1. Install the package and `react-native-webview`:
