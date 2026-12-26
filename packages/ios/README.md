@@ -12,12 +12,14 @@ The chat screen, the agent loop and the connection to the Osonai server are one 
 tool functions. They run in the host app, with the host app's own signed-in user token. The token never goes to
 the chat page. The bridge protocol is in `docs/mobile.md`.
 
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
+
 ## Install
 
 The package is the repository `https://github.com/Oson-ai/osonai` (its `Package.swift` is at the root).
 
 **Xcode**: File → Add Package Dependencies… → enter `https://github.com/Oson-ai/osonai` → "Up to Next
-Major Version" from `0.2.0` → add the library `OsonaiSDK` to your app target.
+Major Version" from `0.3.0` → add the library `OsonaiSDK` to your app target.
 
 **XcodeGen**:
 
@@ -25,7 +27,7 @@ Major Version" from `0.2.0` → add the library `OsonaiSDK` to your app target.
 packages:
   OsonaiSDK:
     url: https://github.com/Oson-ai/osonai
-    from: 0.2.0
+    from: 0.3.0
 targets:
   YourApp:
     dependencies:
@@ -35,7 +37,7 @@ targets:
 **Package.swift**:
 
 ```swift
-dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.2.0")],
+dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.3.0")],
 targets: [.target(name: "YourApp", dependencies: [.product(name: "OsonaiSDK", package: "osonai")])]
 ```
 
@@ -119,7 +121,7 @@ conversation.
   inside an `Encodable` becomes ISO 8601 text. A `[String: Any]` dictionary or an array must hold only JSON
   values: with a `Date` in it, the call fails with "The app function returned a value that is not JSON."
   The Harness sends only the manifest's `output_fields` to the model.
-- A thrown error answers the model with `ok: false` and a message: the `errorDescription` of a `LocalizedError`;
+- A thrown error answers the model with `ok: false` and the first line of a message: the `errorDescription` of a `LocalizedError`;
   the `localizedDescription` of an `NSError`, a `URLError`, a `CocoaError` or an error with
   `NSLocalizedDescriptionKey` in its user info; else `String(describing: error)` (also for a
   `CustomNSError` with no description text).
@@ -138,7 +140,7 @@ conversation.
 | `greeting` | `String?` | none | the first assistant message |
 | `suggestions` | `[String]` | `[]` | chips under the greeting, before the first message |
 | `placeholder` | `String?` | "Type a message" | the input placeholder |
-| `strings` | `[String: String]` | `[:]` | replaces built-in texts of the chat screen by key, for example `["notNow": "Hozir emas"]`; the keys are in `STRINGS` in `packages/embed/src/ui.ts` |
+| `strings` | `[String: String]` | `[:]` | replaces the texts of the chat and the names of tools and values, for example `["notNow": "Hozir emas", "label.add_to_cart": "Savatga qo'shish"]`; all keys: [docs/mobile.md](../../docs/mobile.md#texts-of-the-chat) |
 | `theme` | `OsonaiTheme` | `.system`, teal | `primary` (a CSS color) and `mode` (`.light`, `.dark`, `.system`) |
 | `showClose` | `Bool` | `false` | a Close button in the header; a tap calls `onClose` |
 | `debug` | `Bool` | `false` | the page's trace lines go to `os.Logger` (subsystem `ai.osonai.sdk`, category `chat`) |
@@ -147,7 +149,7 @@ conversation.
 | `Osonai` member | Meaning |
 |---|---|
 | `tool(_:_:)` | registers the host app's function for a manifest tool; register before the chat opens |
-| `context` | what is on screen; an open chat gets it at once, a chat that opens later gets it at start |
+| `context` | what is on screen; only the names that the manifest declares under `context` go to the Osonai server and the model; an open chat gets it at once, a chat that opens later gets it at start |
 | `send(_:)`, `reset()` | while no chat is on screen (not open yet, or closing), they wait for the next chat |
 | `onTurnEnd(text, tools)`, `onClose()`, `onError(message)` | called on the main thread |
 | `onOpen(kind, id)` | the user tapped a chat card whose manifest view has `open`, for example `("product", "p_101")`; open your own screen for it. Called on the main thread |

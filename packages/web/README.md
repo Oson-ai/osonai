@@ -7,6 +7,8 @@ agent loop and talks to the Osonai server. Your website gives only the tool func
 function calls your own API with the signed-in user's own session. That session never goes into the
 chat page. Only the tool results go there.
 
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
+
 ## Install
 
 With a script tag:
@@ -70,11 +72,11 @@ The options have the same names and the same meaning as the props of `<OsonaiCha
 | `manifest` | yes | |
 | `tools` | yes | |
 | `container` | no | Web only. The element that the chat fills. Without it, the floating chat button shows. |
-| `context` | no | Send a change with `setContext()`. |
-| `title`, `greeting`, `suggestions`, `placeholder`, `strings`, `theme` | no | `strings.openChat` is the name of the floating chat button for screen readers (default "Open chat"). `strings.couldNotConnect` also shows when the chat page does not load; a click tries again. Without `theme.mode`, the chat is light or dark as the page is, and changes with it; `"system"` follows the computer. |
+| `context` | no | Only the names that the manifest declares under `context` go to the Osonai server and the model. Send a change with `setContext()`. |
+| `title`, `greeting`, `suggestions`, `placeholder`, `strings`, `theme` | no | `strings` replaces the texts of the chat and the names of tools and values; all keys: [docs/mobile.md](../../docs/mobile.md#texts-of-the-chat). `strings.couldNotConnect` also shows when the chat page does not load; a click tries again. Without `theme.mode`, the chat is light or dark as the page is, and changes with it; `"system"` follows the computer. |
 | `showClose` | no | Default: `true` with the floating chat button (the Close button closes the panel), `false` in a box. |
 | `debug` | no | Also logs each message that the web script drops. |
-| `userIdStore` | no | Default: the website's own `localStorage`, key `osonai.user_id`. |
+| `userIdStore` | no | Default: the website's own `localStorage`, key `osonai.user_id`. `reset()` calls `save("")`: your store must then forget the id. |
 | `views`, `design`, `imageOrigins` | no | |
 | `go(path)` | no | Web only. Changes the page with the website's router. Return the router's promise when it gives one. Without `go`, the browser loads the page. |
 | `onTurnEnd`, `onClose`, `onError`, `onOpen` | no | |
@@ -84,7 +86,7 @@ The options have the same names and the same meaning as the props of `<OsonaiCha
 | Method | What it does |
 |---|---|
 | `send(text)` | Sends a user message, as if typed. It waits until the chat page is ready. |
-| `reset()` | Starts a new conversation. A running answer stops, and nothing of the old conversation stays on the page. Call it when your user signs out without a full page load, or the next person sees the old conversation. |
+| `reset()` | For the next person. A running answer stops, nothing of the old conversation stays on the page, and the saved user id goes, so the next chat gets a new one. The screen data goes too: call `setContext` after `reset()`, not before. Call it at each sign-out, also at one with a full page load, or the next person on this browser sees the conversation and the earlier chats. The New chat button in the chat starts a new conversation for the same person. |
 | `setContext(context)` | Tells the chat what is on screen now. |
 | `open()`, `close()` | Opens or closes the floating chat panel. In a box, they do nothing. |
 | `go(path)` | Opens a page of the website. It refuses an address of another website. A line at the top of the website moves until the page is open; then the promise ends, and on a screen less than 640 pixels wide the chat panel closes. Use it in each tool that opens a page. |

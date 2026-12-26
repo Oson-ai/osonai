@@ -1,10 +1,9 @@
-// <OsonaiChat>: hosts the Osonai chat bundle (chat-html.ts) in a WebView and runs the app's own
-// tool functions for it, over the bridge of docs/mobile.md (one JSON string per message, "v": 1).
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { KeyboardAvoidingView, Platform } from "react-native";
+import { ActivityIndicator, KeyboardAvoidingView, Platform, useColorScheme } from "react-native";
 import { WebView } from "react-native-webview";
 import type { WebViewMessageEvent } from "react-native-webview";
-import chatHtml from "./chat-html";
+import { keptPage, openPage, type Opening } from "./page";
+import { SDK } from "./sdk";
 
 /** One app function per tool. It gets the arguments the Harness bound (app names, for example productId). */
 export type OsonaiTool = (args: Record<string, any>) => unknown;
@@ -63,6 +62,11 @@ export interface OsonaiChatHandle {
   reset(): void;
 }
 
+const LOOKS = {
+  light: { background: "#ffffff", indicator: "#646a73" },
+  dark: { background: "#121315", indicator: "#8f959d" },
+};
+
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /**
@@ -91,24 +95,20 @@ async function loadUserId(store: OsonaiUserIdStore | undefined): Promise<string 
 }
 
 export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function OsonaiChat(props, ref) {
-  // <object>: react-native-webview 14 types default the props generic to undefined, which makes every prop never.
   const web = useRef<WebView<object>>(null);
   const ready = useRef(false);
-  // send and reset from the ref wait here until the page is ready, also across a reload. A context
-  // message never waits: init carries the latest context.
   const queue = useRef<object[]>([]);
   const latest = useRef(props);
   latest.current = props;
-  // A new key mounts a new WebView. Android cannot use a WebView again after its render process is gone.
   const [load, setLoad] = useState(0);
-  // Counts WebView loads, so an init that waited for the user id store does not go to a newer WebView.
+  const [html, setHtml] = useState(() => keptPage(props.runtimeUrl));
+  const opening = useRef<Opening | undefined>(undefined);
   const generation = useRef(0);
-  // One per WebView: a new one on restart. A second ready from the same page keeps it.
   const bridgeKey = useRef("");
   if (!bridgeKey.current) bridgeKey.current = newBridgeKey();
 
   const post = (msg: object) => {
-    if (!ready.current) return; // the page queues nothing before ready
+    if (!ready.current) return;
     const str = JSON.stringify({ v: 1, ...msg });
     web.current?.injectJavaScript(`window.__osonai.receive(${JSON.stringify(str)});true;`);
   };
@@ -120,9 +120,18 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
     setLoad((n) => n + 1);
   };
 
+  useEffect(() => {
+    if (ready.current) return;
+    const page = openPage(props.runtimeUrl, html, (next) => {
+      setHtml(next);
+      restart();
+    });
+    opening.current = page;
+    return page.close;
+  }, []);
+
   useImperativeHandle(ref, () => ({ send: (text) => postOrQueue({ type: "send", text }), reset: () => postOrQueue({ type: "reset" }) }), []);
 
-  // Compare by value: an inline context object is a new object on every render.
   const contextKey = JSON.stringify(props.context ?? {});
   useEffect(() => post({ type: "context", context: JSON.parse(contextKey) }), [contextKey]);
 
@@ -136,11 +145,11 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
     }
   };
 
-  // ready stays false until init is out, so nothing reaches the page before it (send and reset wait in the queue).
+  // Why: ready stays false until init is out, so send and reset wait in the queue and nothing reaches the page first.
   const start = async () => {
     const mine = generation.current;
     const userId = await loadUserId(latest.current.userIdStore);
-    if (mine !== generation.current) return; // the WebView was replaced meanwhile; its own ready starts it
+    if (mine !== generation.current) return;
     const p = latest.current;
     ready.current = true;
     post({
@@ -160,34 +169,36 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
         showClose: p.showClose,
         debug: p.debug,
         userId,
+        ...(p.userIdStore ? {} : { keepUserId: true }),
         views: p.views,
         design: p.design,
         imageOrigins: p.imageOrigins,
         bridgeKey: bridgeKey.current,
+        sdk: SDK,
       },
     });
     for (const q of queue.current.splice(0)) post(q);
   };
 
   const onMessage = (e: WebViewMessageEvent) => {
+    if (load !== generation.current) return;
     let m: any;
     try {
       m = JSON.parse(e.nativeEvent.data);
     } catch {
       return;
     }
-    // Only the chat page: every message after ready carries its key; a view's script can't.
     if (!m || (m.type !== "ready" && m.key !== bridgeKey.current)) {
       if (latest.current.debug) console.log(`[osonai warn] a ${m?.type} message without the bridge key is dropped`);
       return;
     }
     const p = latest.current;
     switch (m.type) {
-      case "ready": // also after a reload of the page: it starts again from init
+      case "ready":
+        opening.current?.ready();
         void start();
         break;
       case "user_id":
-        // Promise.resolve: a store whose save throws or returns no promise must not break the chat.
         if (typeof m.user_id === "string" && m.user_id && p.userIdStore) {
           const store = p.userIdStore;
           Promise.resolve().then(() => store.save(m.user_id)).catch(() => {});
@@ -214,25 +225,28 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
     }
   };
 
+  const mode = props.theme?.mode;
+  const system = useColorScheme();
+  const look = LOOKS[mode === "dark" || (mode !== "light" && system === "dark") ? "dark" : "light"];
+
+  // Why: the chat page keeps the user id in the localStorage of this origin. Another origin loses each person's chats.
   return (
-    // Android apps draw edge to edge (React Native 0.81+), so the window no longer shrinks for the
-    // keyboard and the input would stay behind it. On iOS the web view moves the input itself.
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
-      <WebView<object>
-        key={load}
-        ref={web}
-        // An http origin, so the page's fetch to the Osonai server is a plain CORS request on every platform.
-        source={{ html: chatHtml, baseUrl: "http://localhost" }}
-        originWhitelist={["*"]}
-        onMessage={onMessage}
-        // No onLoadStart to clear ready: on Android it can arrive after the page's ready, and then every
-        // post (tool results too) is dropped. The page never navigates; restart clears ready itself.
-        // The system can stop the page's process (iOS: web content process, Android: render process).
-        // Load the chat again in a new WebView; its ready starts it again from init.
-        onContentProcessDidTerminate={restart}
-        onRenderProcessGone={restart}
-        webviewDebuggingEnabled={props.debug}
-      />
+      {html === undefined ? (
+        <ActivityIndicator style={{ flex: 1, backgroundColor: look.background }} color={look.indicator} />
+      ) : (
+        <WebView<object>
+          key={load}
+          ref={web}
+          style={{ backgroundColor: look.background }}
+          source={{ html, baseUrl: "http://localhost" }}
+          originWhitelist={["*"]}
+          onMessage={onMessage}
+          onContentProcessDidTerminate={restart}
+          onRenderProcessGone={restart}
+          webviewDebuggingEnabled={props.debug}
+        />
+      )}
     </KeyboardAvoidingView>
   );
 });

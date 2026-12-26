@@ -41,13 +41,39 @@ token.
 | `packages/embed` | `@osonai/embed` | the chat bundle source; `npm run build -w @osonai/embed` writes `dist/osonai-chat.html` (one file, all JavaScript and CSS inline) and copies it to the three host packages below |
 | `packages/react-native` | `@osonai/react-native` | `<OsonaiChat>` on `react-native-webview`; compiled to `dist/` (JavaScript + `.d.ts`); `npm pack` gives the installable tarball |
 | `packages/ios` | Swift package `OsonaiSDK` | `Osonai` (tool registry, config) + `OsonaiChatView` (SwiftUI) / `OsonaiChatViewController` (UIKit) on `WKWebView`; iOS 15+ |
-| `packages/android` | `ai.osonai:osonai-android:0.2.0` | `Osonai` + `OsonaiChatView` on `android.webkit.WebView`; Kotlin; minSdk 24; an Android library archive (AAR), also published to Maven Local |
+| `packages/android` | `ai.osonai:osonai-android:0.3.0` | `Osonai` + `OsonaiChatView` on `android.webkit.WebView`; Kotlin; minSdk 24; an Android library archive (AAR), also published to Maven Local |
 
 The generated copies of `osonai-chat.html` inside the host packages are committed, so a consumer needs no Node.
+
+### Where the page comes from
+
+Websites and React Native load the page from the Osonai server (`<runtimeUrl>/chat.html`), so a fix of the chat reaches
+people without a new version of the host app. iOS and Android open the copy inside their package.
+
+React Native (`packages/react-native/src/page.ts`):
+
+- The first opening of the chat after a start of the host app downloads `<runtimeUrl>/chat.html?sdk=react-native/<version>`.
+  The text stays in memory for the next openings. The web view gets it as text with the base address
+  `http://localhost`, like the copy, so the origin of the page never changes (the page keeps the user id in the
+  `localStorage` of this origin).
+- One limit of 4 seconds covers the download and the start of the page, up to its `ready`. After it, the copy inside the
+  package opens. A download that fails opens the copy at once, and the next opening tries again.
+- A download that comes after the copy opened stays in memory for the next opening. It never replaces an open chat.
+- A page that had at least 2 seconds and never sent `ready` is not used again until the host app starts again.
+- The package opens only a page that starts with exactly this text (`packages/embed/build.mjs`), so a login page of a
+  hotel network or an error page of a proxy never opens:
+  `<!doctype html><html lang="en" data-osonai-chat><head><meta http-equiv="Content-Security-Policy"`.
+  Installed packages look for this text for months: when it changes, they all go back to their copy.
+- The policy of the page stands before everything else in it. It allows only script that is written in the page, so a
+  script file that a proxy adds does not run. The views are frames that inherit this policy.
+- The page can call the functions of the host app and has no signature. Only `https` protects it on the way.
 
 ## Host ↔ chat bundle bridge (protocol version 1)
 
 Every message is one JSON **string**. Every message has `"v": 1` and `"type"`.
+
+**A new page only adds messages and optional fields. It never changes or removes one.** Phones keep an installed package
+for months, while the page from the Osonai server is always the newest one.
 
 Page → host, through the first channel that exists:
 
@@ -81,17 +107,17 @@ ignores; the key never changes for the life of the web view. iOS also drops ever
 | host → page | `init` | `config` (below) | start; the page connects to the Osonai server |
 | page → host | `tool_call` | `id`, `name`, `args` | run the host app's function for tool `name`; `args` are already validated, resolved and bound by the Harness (host app function argument names, for example `productId`) |
 | host → page | `tool_result` | `id`, `ok`, `output` or `error` | the result; `error` is a plain message the model can read |
-| host → page | `context` | `context` | what is on screen now (replaces the old context) |
+| host → page | `context` | `context` | what is on screen now (replaces the old context); only the names that the manifest declares under `context` go to the Osonai server and the model |
 | host → page | `theme` | `mode` | the website switched between light and dark (only the web script sends it) |
 | host → page | `send` | `text` | send a user message, as if typed |
 | host → page | `reset` | | start a new conversation |
-| page → host | `turn_end` | `text`, `tools` (names of tools run in the turn) | a turn finished; the host can refresh its screens. With `views`, `text` is the reply without its views, and a button in a view that ran a tool also sends one, with `text` `""` |
+| page → host | `turn_end` | `text`, `tools` (names of tools run in the turn) | a turn finished; the host can refresh its screens. With `views`, `text` is the reply without its views, and a button in a view that ran a tool also sends one, with `text` `""`. So does a tool that ended only after Stop, and a question that failed after a change |
 | page → host | `confirm` | | the chat asks the user to confirm a tool; the web script opens a closed chat panel |
 | page → host | `close` | | the user tapped the close button |
 | page → host | `open` | `kind`, `id` | the user tapped a chat card whose manifest view has `open`, for example `kind` `product`, `id` `p_101`; the host app may open its own screen for it. Each host calls `onOpen(kind, id)` |
 | page → host | `user_id` | `user_id` | the server issued this user id (a first launch, or it replaced an unknown id): save it and pass it as `config.userId` from now on. Sent only when it changed |
 | page → host | `log` | `level`, `message` | for the host's debug log |
-| page → host | `error` | `message` | the chat could not connect or a turn failed |
+| page → host | `error` | `message` | the chat could not connect or a question failed; `message` ends with the reason, for example `llm_error` |
 
 `config`:
 
@@ -111,7 +137,8 @@ ignores; the key never changes for the life of the web view. iOS also drops ever
   "views": true,
   "design": { "colors": { "primary": "#007AFF", "background": "#FFFFFF", "text": "#11181C" }, "dark": { "primary": "#0A84FF" }, "style": "clean iOS look, rounded cards" },
   "imageOrigins": ["https://cdn.bozor.uz"],
-  "bridgeKey": "<16 random bytes as hex, made by the host>"
+  "bridgeKey": "<16 random bytes as hex, made by the host>",
+  "sdk": "react-native/0.2.0"
 }
 ```
 
@@ -132,25 +159,125 @@ one up: the server issues ids and replaces any it did not issue. The hosts keep 
 Android: SharedPreferences, React Native: the `userIdStore` prop, else the page's own `localStorage` copy).
 See [User identity](#user-identity).
 
+`keepUserId` (optional): `true` only from a host that keeps no user id (React Native without `userIdStore`). Then
+the page keeps its own copy and uses it when `userId` is missing. From any other host a missing `userId` means a new
+user: the page does not use an old copy, so the chat list never shows the previous person's chats.
+
+`sdk` (optional): the package and the version that the person has, for example `react-native/0.2.0`. The page sends it
+when it opens a session, and the Osonai server saves it with the chat and its traces ([protocol.md](protocol.md)). Only
+the React Native package sends it, from its own `package.json`.
+
 `debug` (optional, default false): when true, the page sends its trace lines to the host as `log` messages.
 `tools` lists the tools the host registered. The page binds each one in the Harness to a function that sends
 `tool_call` and waits for the `tool_result` with the same `id`. A host that has no function for a name answers
 `ok: false`. `theme.mode` is `light`, `dark` or `system`. When a website gives no mode, the web script sends the look
 of the page.
 
-`strings` (optional, for example `{ "notNow": "Hozir emas" }`): replaces built-in texts of the chat screen, by key.
-Every built-in text is in `STRINGS` in `packages/embed/src/ui.ts`, in English; a key the host leaves out keeps its
-English text, so a host can pass nothing. The three host packages pass it through (`strings` in React Native, `OsonaiConfig.strings` in iOS and Android). `title` and `placeholder` in `config` win over `strings.title` and `strings.placeholder`. A host that
-replaces a text the smoke flows find (below) must change its flows too.
+The host app does not need to send the date. The page sends the name of the phone's time zone with each request, and the
+Osonai server tells the model when the person asked each question ([protocol.md](protocol.md#rules-the-server-follows)). So
+the model knows what "tomorrow" is, also in a question from last week.
+
+`strings` (optional): replaces the texts of the chat, see [Texts of the chat](#texts-of-the-chat). `title` and
+`placeholder` in `config` win over `strings.title` and `strings.placeholder`.
+
+### Texts of the chat
+
+The host app can replace each text that a person sees or a screen reader reads, for example with Uzbek words. A key that
+it leaves out keeps the English text. Only "Powered by oson.ai" is fixed.
+
+```json
+{
+  "strings": {
+    "placeholder": "Xabar yozing",
+    "thinking": "O'ylayapman…",
+    "notNow": "Hozir emas",
+    "safety": "{label} tugmasini bosmaguningizcha hech narsa o'zgarmaydi.",
+    "label.add_to_cart": "Savatga qo'shish",
+    "label.product_name": "Mahsulot"
+  }
+}
+```
+
+`strings` is a prop in React Native, an option of the web script, and `OsonaiConfig.strings` in iOS and Android.
+
+`label.<name>` is the name of a tool, or of a value on the confirmation card. Without it the page makes the name from the
+manifest plain: `add_to_cart` shows as "Add to cart".
+
+A word in braces is a place: the page puts the value there. `{label}` is the name of the tool, `{n}` a number of seconds.
+
+| Key | English text | Where |
+|---|---|---|
+| `title` | Assistant | header |
+| `placeholder` | Type a message | empty input |
+| `close` | Close | Close button, for screen readers |
+| `newChat` | New chat | New chat button, for screen readers |
+| `send` | Send | send button, for screen readers |
+| `stop` | Stop | the same button while an answer runs |
+| `thinking` | Thinking… | until the first word of an answer |
+| `conversation` | Conversation | name of the conversation, for screen readers |
+| `disclaimer` | Answers are written by AI and can be wrong. Check important details. | start screen |
+| `latest` | Latest | button at the bottom edge when the answer goes past it |
+| `copy` | Copy | button under the last answer, for screen readers |
+| `copied` | Copied | after a tap on it |
+| `stopped` | Stopped | under an answer that the person stopped |
+| `continue` | Continue | button next to it, under an answer that stopped too early, and on the error of a question that already changed something; the chat sends this text |
+| `notNow` | Not now | confirmation card, and the question before a chat is deleted |
+| `safety` | Nothing changes until you tap {label}. | confirmation card |
+| `confirmed` | Confirmed | card after the tap |
+| `cancelled` | Cancelled | card after the tap |
+| `done` | Done | card when the tool ended |
+| `failed` | Failed | card or step line when the tool failed |
+| `noAnswer` | No answer | card or step line when no answer came in the time limit, or before Stop |
+| `seconds` | {n} s | time on a step line |
+| `underSecond` | < 1 s | time on a step line |
+| `approvalNeeded` | Approval needed: {label} | a card shows, for screen readers |
+| `replyReady` | Reply ready | an answer is ready, for screen readers |
+| `yes` | yes | a value on a card |
+| `no` | no | a value on a card |
+| `total` | Total | last line of a card with rows |
+| `date` | {day} {month} {year} | a date on a card |
+| `months` | Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec | the 12 months for `date`, with a space between them |
+| `view` | View | name of a view that the model wrote, for screen readers |
+| `viewCut` | This answer was too long to show. Try asking for something smaller. | a view that did not become complete |
+| `viewFailed` | Couldn't load this. | a tap in a view got no answer |
+| `couldNotConnect` | Could not connect | the chat could not connect and a second try cannot help, or a request of the list of chats failed (load the list; open, rename or delete a chat) |
+| `turnFailed` | Something went wrong | a question failed |
+| `invalidKey` | This app's chat key is not valid. | reason after the two texts above |
+| `limitReached` | Chat limit reached for today. | reason: the daily limit, at the start of an answer |
+| `chatExpired` | This conversation expired. Start a new one. | reason |
+| `noConnection` | Can't reach the assistant. | reason |
+| `notAvailable` | Sorry, the assistant isn't available right now. | the model failed (`llm_error`, `llm_refused`), or the answer is empty |
+| `appLimit` | Sorry, this app has reached its daily usage limit. | the Osonai server ended the answer (`daily_limit`) |
+| `userLimit` | Sorry, you've reached your daily usage limit. | the same (`user_daily_limit`) |
+| `retry` | Try again | button on the error of a question, and on the error in the list of chats, where it loads the list again |
+| `chats` | Chats | button and list, for screen readers |
+| `more` | More | button on a chat in the list, for screen readers |
+| `rename` | Rename | list of chats |
+| `delete` | Delete | list of chats |
+| `noChats` | No chats yet | empty list of chats |
+| `untitled` | Untitled chat | a chat without a name |
+
+The web script has one more key: `openChat` ("Open chat"), the name of the floating chat button for screen readers.
+
+A host that replaces a text that the smoke flows find (below) must change its flows too. The texts are in
+`packages/embed/src/strings.ts`; a new text goes there and into this table.
 
 ### Chat screen (what a user and a UI smoke test see)
 
 The same skeleton in every host app. Content comes from the model's text and the tool calls only: the screen
 has no texts, cards or numbers that are made for one host app.
 
-- A header with `title`, a New chat button (it starts a new conversation, like `reset`; a running turn stops first)
-  and, when `showClose`, a close button. The close button is an icon; its text `Close` is in the button (visually
-  hidden), so a test finds it by the text `Close`.
+- A header with `title`, a Chats button (HTML id `osonai-chats`), a New chat button (it starts a new conversation,
+  like `reset`; a running turn stops first) and, when `showClose`, a close button. The close button is an icon; its
+  text `Close` is in the button (visually hidden), so a test finds it by the text `Close`.
+- Chats opens the user's chats over the conversation (HTML id `osonai-chat-list`): the 50 most recent, newest first,
+  each with its title and the time of its last message (the phone's own format; the date too when not today). The
+  open chat is marked. A tap opens the chat: its messages and views come back without tool cards, and the next
+  message continues it (a running turn stops first). `More` on a row gives `Rename` and `Delete`; Delete asks once
+  (`Not now`, `Delete`). Deleting the open chat starts a new one. A chat is named after the user's
+  first message (about 60 characters). The list holds only what the server keeps: 90 days after the last message
+  ([protocol.md](protocol.md#user-sessions)). When a chat does not open, the list shows the error, also when the user
+  closed the list in the meantime.
 - Before the first message: the greeting, a line that answers can be wrong, and up to 3 `suggestions` as chips.
   The chips go away at the first message.
 - On send, the user's message moves to just under the header and the reply grows below it. The view does not
@@ -161,8 +288,9 @@ has no texts, cards or numbers that are made for one host app.
   is built as DOM text, never as HTML. No link opens: a page that loads in the web view gets the host bridge. A
   Markdown link to an `http`, `https` or `mailto` address shows as "label (address)"; any other link shows the label
   only. A host message that opens a link in the system browser is not built yet.
-- A step line for each tool call the model makes, after 100 ms: the plain tool name (`search_products` shows as
-  "Search products"), then "✓ Search products · 1 s" or "Search products · Failed".
+- A step line for each tool call the model makes, also for calls that run at the same time, after 100 ms: the plain tool
+  name (`search_products` shows as "Search products"), then "✓ Search products · 1 s", "Search products · Failed" or,
+  after the time limit or a Stop, "Search products · No answer".
 - Cards for a tool result, under its step line or its confirmation card, when the manifest entry of the tool has a
   `view` (`packages/core/src/types.ts`, `ViewSpec`; drawn by `packages/embed/src/views.ts`). Two kinds, the same for
   every host app: a `list` (`layout` `cards`: cards with big pictures that scroll sideways; `rows`: stacked rows with
@@ -172,24 +300,45 @@ has no texts, cards or numbers that are made for one host app.
   picture address must be `http` or `https`. A card with `open` is a button; a tap posts `open`. The Osonai server
   tells the model that these tools show cards, so it writes one short sentence instead of the list
   (`packages/runtime/src/prompt.ts`).
-- A confirmation card for a tool with `confirmation: "confirm"` or `kind: "destructive"`, drawn by the page, never
-  by the model: the plain tool name as the title, the tool's description, its arguments in plain words, the line
-  "Nothing changes until you tap <name>.", and two buttons. The action button's text is the plain tool name
-  (`add_to_cart`: `Add to cart`, `remove_from_cart`: `Remove from cart`); the other button's text is `Not now`.
+- A confirmation card for a tool with `confirmation: "confirm"` or `kind: "destructive"`, and for each `write` tool
+  in a request that comes from a view, drawn by the page, never by the model: the plain tool name as the title, its
+  arguments in plain words, the line "Nothing changes until you tap <name>.", and two buttons. The tool's description
+  is for the model and is not on the card. A name shows as the item that was found has it, not as the user said it.
+  An empty value shows as "–". A value that comes from the screen (`bound` from `context`) is on the card too; for an
+  id, the card shows the name next to it in the context (`current_product_name` for `current_product_id`), never the id.
+  The action button's text is the plain tool name (`add_to_cart`: `Add to cart`, `remove_from_cart`: `Remove from cart`);
+  the other button's text is `Not now`.
   For `kind: "destructive"` the action text is red. After a tap, the two buttons become one line with the word
-  `Confirmed` or `Cancelled` ("Add to cart · Confirmed"); when the tool ends, " · Done" or " · Failed" is added.
+  `Confirmed` or `Cancelled` ("Add to cart · Confirmed"); when the tool ends, " · Done", " · Failed" or, after the time
+  limit or a Stop, " · No answer" is added.
   iOS gives the bare word as its own text node; Android gives the whole line as one node (the line takes the
   focus, `tabindex="-1"`), so a flow waits for `.*Confirmed.*`. No live buttons stay in the history.
 - The input: a text area with the `placeholder`, HTML id `osonai-input`. Return makes a new line on a phone
   (`enterkeyhint="enter"`); Enter sends on a hardware keyboard. While a turn runs, the message waits above the input
-  and goes out when the turn ends; New chat drops it. With a mouse, the input has the focus when the chat opens.
+  and goes out when the turn ends; New chat, or a chat from the list that opens, drops it. With a mouse, the input has
+  the focus when the chat opens.
 - Escape does the same as the Close button, when there is one (`showClose`).
 - An error shows its reason only when the user can do something with it (no network, the daily limit, an expired
-  conversation, a wrong key). An error of the Osonai server shows as "Something went wrong"; the host gets the whole
-  text in `error`.
+  conversation, a wrong key). 45 seconds without one byte from the Osonai server count as no network, for each request.
+  An error of the Osonai server shows as "Something went wrong"; the host gets the whole
+  text in `error`. When the Osonai server ends an answer early (`stopped_by` in [protocol.md](protocol.md)), the page shows
+  its own text for the reason (`notAvailable`, `appLimit`, `userLimit`), not the sentence of the Osonai server. An answer
+  that shows nothing new (no text, no result card, no receipt) is an error too (`notAvailable`).
+- Without a network the chat opens as always, and the first question connects again. The start shows only an error that a
+  second try cannot repair.
+- The error of a question has at most one button, the one that helps. `Try again` asks the same question again and takes the
+  place of the first try, on the screen and in the saved chat (`question_id` in [protocol.md](protocol.md)). After a tool
+  that changes something ran, or may have run, for this question, the button is `Continue`: it sends "Continue" as a new
+  question, so nothing runs twice. No button shows when a second try cannot help: a wrong key, a daily limit, a message
+  that is too long or not valid (`413`, `400`), a model company that refuses the call (`llm_refused`). The button goes away
+  with the next question or a new chat. A question that came from a view (`osonai.say`) asks before each change again.
+- An answer that stops too early, at the output limit or at the step limit (`max_steps`), has the `Continue` button under it.
 - One button, HTML id `osonai-send`, in the same place: its text is `Send` when no turn runs (always enabled,
-  also with an empty input) and `Stop` while a turn runs. Stop ends the turn: the reply keeps its text and is marked
-  `Stopped` with a `Continue` chip (it sends "Continue"); a card that waits answers `Cancelled`.
+  also with an empty input) and `Stop` while a turn runs. Stop ends the turn at once, also while the page still connects,
+  while a chat from the list opens and while an app function does not answer: the reply keeps its text and is marked
+  `Stopped` with a `Continue` chip (it sends "Continue"); a card that waits answers `Cancelled`. An app function that
+  already runs finishes. The next message brings its result to the assistant, also after a request that broke off. When
+  a change ends only after the next message went out, the message after that one brings its result.
 - Under the last reply: Copy (it copies the plain text).
 - Light and dark themes (CSS custom properties, `prefers-color-scheme`, overridden by `theme.mode`);
   `theme.primary` is the brand color of the Send button, the action button and the user bubble's tint.
@@ -211,14 +360,21 @@ line `` ``` ``.
   (`--primary`, `--bg`, `--text`, `--surface`, `--muted`, `--border`, `--primary-soft`, `--radius`, `--font`) plus
   `--success`, `--warning`, `--danger` and their `-soft` backgrounds, light and dark; a forced `theme.mode` picks one.
   Text in `--primary` gets `--primary-text`. Each text color is made darker or lighter until it is readable.
+- Script blocks and `onclick`, `onchange`, `oninput`, `onkeydown` and `onkeyup` run when they are in the HTML that the
+  model wrote, in the view or in a part from `osonai.render`. Other code in attributes, for example `onerror`, does not
+  run. In HTML that a script of the view builds, a button gets its code with `addEventListener`; with `onclick` a tap
+  asks the model instead.
 - A view's script has `window.osonai`:
   - `osonai.run(tool, args)`: one tool call through the Harness, like a call the model makes (validation, resolvers,
     the confirmation card, the host's `tool_call`). It resolves to `{ok, output, error}`; `output` is the
-    `output_fields` copy the model gets, with its row counts ([harness.md](harness.md)). A card for it shows at the end of the chat. The host gets a `turn_end` with
+    `output_fields` copy the model gets, with its row counts ([harness.md](harness.md)). `error` is always the string
+    `turnFailed`; the reason goes to the model with the next message. A card for it shows at the end of the chat. The host gets a `turn_end` with
     the tool. The model hears of these runs with the next message ("Meanwhile I did this myself in the app: …").
-  - `osonai.say(text)`: sends `text` as a user message.
+  - `osonai.say(text)`: sends `text` as a user message. The text can come from somebody else, so in this turn every
+    `write` tool shows the confirmation card. A message that the person types does not.
   - `osonai.render(target, request)`: one model turn, not shown in the chat, whose reply is one view; the page puts it
-    into `target` (an element or a selector) and runs its scripts.
+    into `target` (an element or a selector) and runs its scripts. The request can hold a text that somebody else wrote,
+    so in this turn every `write` tool shows the confirmation card.
 - The tapped element pulses and ignores more taps until its action ends. A failure shows under it, when the view does
   not show it. So does a result that the view does not use: the model draws the data of a `read` tool there, and a
   finished change shows ✓. When the element looks tappable and has no code, or its code breaks, the model draws what it
@@ -229,13 +385,14 @@ line `` ``` ``.
 - A button that only calls the app (`osonai.run` of a tool without a confirmation) runs at once, also while a reply
   runs; calls that change something run one at a time, in order. A message, a render and a tool that asks for
   confirmation wait until the reply ends.
+- A `write` tool that a script starts before the person uses the view, or its newest part, shows the confirmation card.
+  The script of a view runs again each time its chat is opened.
 - The model's views replace the manifest's template cards: with `views`, the page sends the manifest without `view`
   entries, so it draws no cards and the server does not tell the model to keep its answer to one sentence.
 - Views are 1,300–2,400 output tokens. The Osonai server's default output limit, `OSONAI_MAX_OUTPUT_TOKENS=1024`,
   cuts them off: a server for apps with views needs about 8192 (sdk.oson.ai is set to 8192).
-- A view the reply never finished (cut off by the output limit, or a failure mid-view) is never drawn half-written:
-  the chat shows a short notice in its place instead (`strings.viewCut`, "This answer was too long to show. Try
-  asking for something smaller."). After a Stop, only the "Stopped" row shows.
+- A view the reply never finished (cut off by the output limit) is never drawn half-written: the chat shows a short notice
+  in its place instead (`viewCut`). After a Stop, only the "Stopped" row shows; after a failure, only the error.
 
 ## Osonai server
 
@@ -264,9 +421,17 @@ new id, never an error. A verified per-user token is planned ([roadmap.md](roadm
 | iOS | Keychain, service `ai.osonai.sdk`, account `user_id`, `AfterFirstUnlock` | `OsonaiConfig.userIdStore` (`OsonaiUserIdStore`) |
 | Android | SharedPreferences `ai.osonai.sdk`, key `user_id` | `OsonaiConfig.userIdStore` (`UserIdStore`) |
 | React Native | the page's `localStorage` (WebView origin `http://localhost`) | the `userIdStore` prop (for example AsyncStorage or expo-secure-store) |
+| Website | the website's own `localStorage`, key `osonai.user_id` | the `userIdStore` option |
+
+On a website, a sign-out calls `reset()` of the web script: it empties the chat and removes the id, so the next person on
+this browser gets a new id and none of the earlier chats. The New chat button and `reset()` of the phone SDKs keep the id.
 
 The id works like a password (whoever sends it is that user), so keep it out of logs; the server puts only a hash
 of it in traces. A new id comes with: clearing app data, a new phone without a backup, a switch between iOS and
 Android, and on Android a reinstall without a backup (the iOS Keychain usually survives a reinstall, but Apple
 does not promise it).
+
+When a person deletes the account in the host app, the host app sends the id, which it gets through its own
+`userIdStore`, to its backend server, and that server deletes the chat data with
+[`DELETE /v1/osonai/users`](protocol.md#delete-a-user); backups keep the data until they are deleted.
 

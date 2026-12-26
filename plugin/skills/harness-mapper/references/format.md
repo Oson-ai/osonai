@@ -106,9 +106,9 @@ A shop app, three tools:
 |---|---|
 | `app.name`, `app.description` | The app's name and one line on what it is |
 | `app.agent_instructions` | Short rules the agent must follow in this app: currency, what it can't do, ID formats. Only facts you found in the code |
-| `context` | What the app tells the chat about the screen (`rules.md` §10) |
+| `context` | What the app tells the agent about the screen; only these names go out (`rules.md` §10) |
 | `resolvers` | name → `{ tool, id_field, name_field }`; the tool is a `read` tool |
-| `name` | `verb_object`, snake_case, unique; never starts with `osonai_` |
+| `name` | `verb_object`, snake_case, unique, at most 64 characters; never starts with `osonai_` |
 | `description` | 1–3 sentences in user terms |
 | `kind` | `read` · `write` · `destructive` · `navigate` · `local` |
 | `confirmation` | `none`, or `confirm` (always for `destructive`) |
@@ -117,7 +117,7 @@ A shop app, three tools:
 | `bound` | keyed by the function's argument name: `{ "from": "context.<name>" }`, plus `overridable` or `overridable_by` for a default the user may replace |
 | `fixed` | constants at the call site |
 | `resolve` | name param → `{ resolver, to_param }` |
-| `output_fields` | allowlist of field paths (`name`, `data.name`, `items[].name`); required on every tool; `[]` sends nothing |
+| `output_fields` | allowlist of field paths (`name`, `data.name`, `items[].name`); required on every tool; without it the agent hears only that the tool ran; `[]` sends nothing |
 | `binding` | `target`: the exact function (`api.addToCart`); `file`: where it is defined; `call_type`: `api_client` · `store_action` · `mutation` · `navigation` · `local` · `raw_http` |
 | `sources` | one short line per UI entry point: `"<screen file> — <label the user sees>"` |
 | `view` | optional; see below |
@@ -151,15 +151,15 @@ braces (`"Order {id}"`, `"{quantity} × {unitPrice:money}"`). Use only fields th
 | `title` (required), `subtitle`, `badge` | text; a badge with a state word (delivered, failed) gets a color |
 | `value` | an amount; shows as money when the item or result has `currency` |
 | `facts` | detail: `{ "Label": "field" }` |
-| `list` | detail: a list view under the facts |
+| `list` | detail: a list view under the facts, with no `list` of its own |
 | `total` | list: an amount for the whole result |
 | `open`, `id` | a tap asks the app to open its screen of kind `open` for the item's `id` (default field `id`) |
 
 ## 2. Bindings
 
 One thin function per tool name. It calls the app's own function and returns its result. No retries, no
-confirmation, no output filtering: the SDK does those from the manifest. A thrown error goes to the model,
-so write its message for the model ("No product is open on screen. Ask the user which product.").
+confirmation, no output filtering: the SDK does those from the manifest. The first line of a thrown error goes to the
+model, so write its message for the model ("No product is open on screen. Ask the user which product.").
 
 **No Osonai imports**, so the file compiles before the SDK is installed. Put a comment with the source
 screen above each function.

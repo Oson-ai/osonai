@@ -66,7 +66,9 @@ The model doesn't know that "TOPIK" is `fld_8f2c`. It never fills an ID.
 The SDK calls the resolver's read tool **with no arguments**, so its binding must work with none: default to
 what the app shows now (the selected group or account), or list everything the user can see.
 
-The SDK does the matching on the device: one match runs, several show a choice, none asks. Set
+The SDK does the matching on the device: the same name or id, else an item whose name holds every word the user
+said. One match runs. Several go to the model with their ids and the simple `output_fields` values of the list tool, so
+list there what tells two items with the same name apart (size, price, date). Set
 `"preload": true` on a resolver's read tool when the list is small and belongs to the user (folders, lists). A
 preloaded tool runs with every message, on the sign-in page too. When the app answers a signed-out call by loading
 the sign-in page again, the user's message is lost: the tool checks the app's own sign-in state first and throws.
@@ -90,8 +92,8 @@ Unsure between `write` and `destructive`? Choose `destructive`. Anything that ac
 The function usually returns more than the agent needs, often with personal data. `output_fields` lists
 only what the agent needs to answer or to take the next step: usually id, name, a count, a status, a price.
 Never tokens, emails, phone numbers or internal flags unless the user's request is about them. Required on
-every tool, of any kind: without the list, the whole result goes to the server and the model. (A `view` still
-gets the whole result; see 9.)
+every tool, of any kind: without the list, nothing of the result goes out, the assistant hears only that the tool
+ran, and a `preload` does not run. (A `view` still gets the whole result; see 9.)
 
 Each entry is a path that follows the shape the function returns:
 
@@ -109,7 +111,9 @@ Each entry is a path that follows the shape the function returns:
 - For a card, an account or a document, list the label or the masked form the screen shows (`card_label`:
   "KB Bank •• 9012"), never the full number.
 - Leave out IDs the agent doesn't pass on. A resolver finds an ID from a name on the device.
-- A result that is plain text has no fields to pick: bind the tool to a function that returns an object.
+- A result that is plain text has no fields to pick, so it stays on the phone, also when it is an item of a list. When
+  the agent needs the text, the binding returns an object with it (`{ status_text }`). Text that holds a JSON object
+  or list is read and filtered like an object.
 
 ## 7. Names and descriptions
 
@@ -151,8 +155,9 @@ names of the result. Set `open` when the app has a screen for that item, so a ta
 ## 10. Screen context
 
 `context` in the manifest lists what the app tells the chat about the screen: `current_screen`, and the open
-item's id and name (`current_product_id`, `current_product_name`). Declare only what bound values or the
-agent need. The install step makes the app send them.
+item's id and name (`current_product_id`, `current_product_name`): the confirmation card shows the name next to an id,
+never the id. Only declared names go to the server and the model, so declare what the agent needs. The install step
+makes the app send them.
 
 ## 11. What doesn't become a tool
 
@@ -169,11 +174,11 @@ reached.
 
 **Errors** (the app's chat would refuse to open):
 
-- `manifest_version` is 1; `app.name` is set; `tools` is a list.
-- Every tool: a unique snake_case `name` not starting with `osonai_`; a `description`; `kind` is `read`,
-  `write`, `destructive`, `navigate` or `local`; `confirmation` is `none`, `undo` or `confirm`; `status` is
-  `approved`, `needs_review` or `rejected`; `params` is a JSON Schema object whose `required` names are all
-  in `properties`.
+- `manifest_version` is 1; `app.name` is set; `tools` is a list; the manifest holds at most 256 KB.
+- Every tool: a unique snake_case `name` of at most 64 characters, not starting with `osonai_`; a `description`;
+  `kind` is `read`, `write`, `destructive`, `navigate` or `local`; `confirmation` is `none`, `undo` or `confirm`;
+  `status` is `approved`, `needs_review` or `rejected`; `params` is a JSON Schema object whose `required` names
+  are all in `properties`.
 - `destructive` tools have `confirmation: "confirm"`.
 - `preload` only on `read` tools.
 - No param says who the user is or carries a credential: `user_id`, `userId`, `token`, `access_token`,

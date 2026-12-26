@@ -8,7 +8,12 @@ inside `react-native-webview`. Your app gives only the tool functions. Each tool
 your own API client with your own signed-in user token. The token never goes into the chat page.
 Only the tool results go there.
 
+The page comes from the Osonai server, so your users get a fix of the chat without a new version of your
+app. The package has a copy of the page. The copy opens when the page does not come in 4 seconds.
+
 The bridge between the host app and the page is in `docs/mobile.md` of the Osonai SDK repository.
+
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
 
 ## Install in your app
 
@@ -27,8 +32,9 @@ The bridge between the host app and the page is in `docs/mobile.md` of the Osona
    If Xcode cannot find Node in the "Bundle React Native code and images" build phase, write
    `export NODE_BINARY=/absolute/path/to/node` in `ios/.xcode.env.local`.
 
-3. Network. The chat page calls the Osonai server from the WebView. An `https` Osonai server needs
-   no change. A plain `http` Osonai server (a test setup) needs:
+3. Network. `runtimeUrl` must be `https`. The chat page comes from this address and can call the
+   functions of your app. With plain `http`, anybody in the same network can put another page in its place.
+   An `https` Osonai server needs no change in your app. A plain `http` Osonai server (only for a test) needs:
    - iOS, `Info.plist`: `NSAppTransportSecurity` with `NSAllowsArbitraryLoads` and
      `NSAllowsArbitraryLoadsInWebContent` set to true.
    - Android, the main `AndroidManifest.xml`: `android:usesCleartextTraffic="true"` on `<application>`.
@@ -85,25 +91,26 @@ the web view.
   function, for example `productId`, not the model names.
 - The function returns any JSON value, or a promise of one. The chat page keeps only the
   `output_fields` of the manifest.
-- When the function throws, the model gets the error message (`ok: false`). Write the message for
+- When the function throws, the model gets the first line of the error message (`ok: false`). Write the message for
   the model, for example "No product is open on screen. Ask the user which product."
 - A tool of the manifest with no function gets `ok: false`.
-- Each call gets exactly one answer. The chat page stops waiting after 30 seconds.
+- Each call gets exactly one answer. The chat page stops waiting after 30 seconds: the model
+  hears that no answer came and that a change may have happened.
 
 ## Props
 
 | Prop | Type | Default | What it does |
 |---|---|---|---|
-| `runtimeUrl` | string | required | Address of the Osonai server. |
+| `runtimeUrl` | string | required | Address of the Osonai server. It must be `https`. |
 | `appKey` | string | required | The app's publishable key, sent as `Authorization: Bearer`. |
 | `manifest` | object | required | The host app's `harness/manifest.json`. |
 | `tools` | `Record<string, (args) => unknown>` | required | The host app functions, by tool name. |
-| `context` | object | `{}` | What is on screen now, for example `{ current_screen: 'product', current_product_id: 'p_106' }`. A change (by value) goes to the chat at once. |
+| `context` | object | `{}` | What is on screen now, for example `{ current_screen: 'product', current_product_id: 'p_106' }`. Only the names that the manifest declares under `context` go to the Osonai server and the model; a tool can still use the others through `bound`. A change (by value) goes to the chat at once. |
 | `title` | string | `"Assistant"` | Header text. |
 | `greeting` | string | none | First assistant message. |
 | `suggestions` | string[] | none | Tappable chips under the greeting. |
 | `placeholder` | string | `"Type a message"` | Text of the empty input. |
-| `strings` | `Record<string, string>` | none | Replaces built-in texts of the chat screen by key, for example `{ notNow: 'Hozir emas' }`. The keys are in `STRINGS` in `packages/embed/src/ui.ts`. |
+| `strings` | `Record<string, string>` | none | Replaces the texts of the chat and the names of tools and values, for example `{ notNow: 'Hozir emas', 'label.add_to_cart': "Savatga qo'shish" }`. All keys: [docs/mobile.md](../../docs/mobile.md#texts-of-the-chat). |
 | `theme` | `{ primary?: string; mode?: 'light' \| 'dark' \| 'system' }` | `system` | Accent color and color mode. |
 | `showClose` | boolean | false | Shows a `Close` button in the header. |
 | `debug` | boolean | false | The chat page sends its trace lines to `console.log`, and the WebView can be inspected (Safari, Chrome). |
@@ -111,7 +118,7 @@ the web view.
 | `onTurnEnd` | `({ text, tools }) => void` | none | A turn ended. `tools` are the names of the tools that ran without error. Refresh your screens here. |
 | `onClose` | `() => void` | none | The user tapped `Close`. |
 | `onOpen` | `(kind: string, id: string) => void` | none | The user tapped a chat card whose manifest view has `open`, for example `('product', 'p_101')`. Open your own screen for it. |
-| `onError` | `(message) => void` | none | The chat could not connect, or a turn failed. The chat also shows the message. |
+| `onError` | `(message) => void` | none | The chat could not connect, or a question failed. `message` ends with the reason. |
 
 The `ref` handle (`OsonaiChatHandle`):
 
@@ -133,6 +140,8 @@ wait: the page always starts with the latest `context`.
 - The chat page reads the config once, when it loads. A later change of `runtimeUrl`, `appKey`,
   `manifest`, the tool names or the texts has no effect. Give `<OsonaiChat>` a new `key` to load it
   again. A change of `context` or of a tool function body has an effect at once.
+- The chat page stays in memory until your app starts again. A newer page on the Osonai server shows after the
+  next start.
 - The conversation lives in the WebView. When `<OsonaiChat>` unmounts, the conversation is gone.
 - When the system stops the process of the chat page (iOS: the web content process, Android: the
   WebView render process), the host app does not crash. The chat loads again in a new WebView and starts
