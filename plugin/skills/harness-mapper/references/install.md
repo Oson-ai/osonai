@@ -19,9 +19,9 @@ as the Website section shows.
 
 ## React Native
 
-1. **Dependencies:** `npm install --save-exact @osonai/react-native@0.2.0 react-native-webview` (or the app's
-   package manager, with the exact version). Then check that the lockfile records `@osonai/react-native` 0.2.0 with
-   integrity `sha512-PiZPu2R55I7cwGgbYuFy0YIHSIBZ/pNZWZYRcLyCrMB2GCMi54TdPbhu789XKtlgSCb9H42UifprBjh4zExgTA==`;
+1. **Dependencies:** `npm install --save-exact @osonai/react-native@0.3.0 react-native-webview` (or the app's
+   package manager, with the exact version). Then check that the lockfile records `@osonai/react-native` 0.3.0 with
+   integrity `sha512-mzDhG3MXst19WYs7UiWv9i6uP02HrJwZIHU8mA9nGR0x1hFrMhdy0L6L7EYZGzLSM5PHJp4ADB6NqB5qrRXPlQ==`;
    if it records anything else, stop and tell the developer.
    Then, if the app has an `ios/` folder: `cd ios && pod install` (macOS only; otherwise tell
    the developer to run it).
@@ -86,8 +86,8 @@ as the Website section shows.
 ## Android
 
 1. **Dependency:** add `maven("https://jitpack.io")` to the repositories in `settings.gradle.kts` (if it isn't
-   there), and `implementation("com.github.Oson-ai:osonai:0670fdd347")` to the app module. The version is the
-   commit of release 0.2.0, so the build is pinned to exactly that code.
+   there), and `implementation("com.github.Oson-ai:osonai:8869e8014f")` to the app module. The version is the
+   commit of release 0.3.0, so the build is pinned to exactly that code.
 2. **Config:** `OSONAI_URL` and `OSONAI_APP_KEY` as `buildConfigField`s (or the app's own config object).
 3. **Manifest and design:** copy `harness/manifest.json` and `harness/design.json` into
    `app/src/main/assets/osonai/`. Say that the copies must be refreshed when the harness changes (or add a
@@ -103,7 +103,7 @@ as the Website section shows.
 ## iOS
 
 1. **Dependency:** the Swift package `https://github.com/Oson-ai/osonai` at commit
-   `0670fdd347946b2d5d6b6698a7535fc667ebed2e` (release 0.2.0; in Xcode the dependency rule "Commit", in
+   `8869e8014fa07c505e2310d4c72cedff6011ce6c` (release 0.3.0; in Xcode the dependency rule "Commit", in
    `Package.swift` `revision:`), product `OsonaiSDK`.
    Editing `project.pbxproj` by hand breaks projects: tell the developer to add it (Xcode → File → Add Package
    Dependencies), unless the app uses `Package.swift` or XcodeGen / Tuist, where you add it in that file.
@@ -276,10 +276,11 @@ shows as a floating chat button in the bottom right corner of every page.
        startOsonai();
      </script>
      ```
-3. **Empty the chat at a sign-out.** The chat keeps its conversation from page to page. When the site ends a
-   session without a full page load, call `signedOut()`, or the next person sees this conversation. Cover each
-   way out: the sign-out button, and a session that ends by itself. The shortest way is one effect in the file
-   of step 2 that watches the site's signed-in user, and runs only after the site knows it:
+3. **Empty the chat at a sign-out.** The chat keeps its conversation from page to page, and the browser keeps the
+   person's id, which opens the earlier chats. When the site ends a session, also with a full page load, call
+   `signedOut()`, or the next person on this browser sees these chats. Cover each way out: the sign-out button, and
+   a session that ends by itself. The shortest way is one effect in the file of step 2 that watches the site's
+   signed-in user, and runs only after the site knows it:
 
    ```tsx
    const { user, loading } = useAuth(); // the site's own

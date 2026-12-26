@@ -58,7 +58,7 @@ export interface OsonaiWebOptions {
 export interface OsonaiWebChat {
   /** Sends a user message, as if typed. */
   send(text: string): void;
-  /** Starts a new conversation. */
+  /** Why: the user signed out. The next person gets a new, empty chat, a new user id and none of the earlier chats. */
   reset(): void;
   /** What is on screen now. */
   setContext(context: Record<string, unknown>): void;
@@ -94,17 +94,15 @@ const pageStore: OsonaiUserIdStore = {
   },
   save: async (id) => {
     try {
-      localStorage.setItem(USER_ID_KEY, id);
-    } catch {
-      // no copy: the Osonai server issues a new id next time
-    }
+      if (id) localStorage.setItem(USER_ID_KEY, id);
+      else localStorage.removeItem(USER_ID_KEY);
+    } catch {}
   },
 };
 
-/** The saved user id, or undefined. A failing or slow store must not stop the chat: the server then issues a new id. */
-async function loadUserId(store: OsonaiUserIdStore): Promise<string | undefined> {
+async function loadUserId(store: OsonaiUserIdStore, saved: Promise<void>): Promise<string | undefined> {
   try {
-    const id = await Promise.race([store.load(), new Promise<undefined>((r) => setTimeout(() => r(undefined), 2000))]);
+    const id = await Promise.race([saved.then(() => store.load()), new Promise<undefined>((r) => setTimeout(() => r(undefined), 2000))]);
     return typeof id === "string" && id ? id : undefined;
   } catch {
     return undefined;
@@ -268,7 +266,11 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   if (floating && kept.has(app)) return kept.get(app)!(options);
   const runtimeOrigin = new URL(base).origin;
   const store = () => options.userIdStore ?? pageStore;
-  const key = newBridgeKey();
+  let saved = Promise.resolve();
+  const saveUserId = (id: string) => {
+    saved = saved.then(() => store().save(id)).catch(() => {});
+  };
+  let key = newBridgeKey();
   let context = options.context ?? {};
   let ready = false;
   let generation = 0;
@@ -281,7 +283,10 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   let slow: ReturnType<typeof setTimeout> | undefined;
   const load = () => {
     failed = false;
-    frame.src = `${base}/chat.html`;
+    const page = `${base}/chat.html`;
+    // Why: a second frame.src adds a step to the browser history, so one Back of the user would do nothing.
+    if (frame.src && frame.contentWindow) frame.contentWindow.location.replace(page);
+    else frame.src = page;
     frame.style.opacity = "0";
     box.classList.remove("ready");
     sign.show(false);
@@ -301,7 +306,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   });
   let show = () => {};
   const shown = new Promise<void>((r) => (show = r));
-  frame.title = options.title ?? "Osonai chat";
+  frame.title = options.title ?? options.strings?.title ?? "Osonai chat";
   frame.allow = "clipboard-write";
   frame.style.cssText = "display:block;width:100%;height:100%;border:0";
 
@@ -371,8 +376,13 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   const start = async () => {
     const mine = ++generation;
     ready = false;
-    const userId = await loadUserId(store());
-    await shown;
+    let userId: string | undefined;
+    let read: Promise<void>;
+    do {
+      read = saved;
+      userId = await loadUserId(store(), read);
+      await shown;
+    } while (read !== saved);
     if (mine !== generation) return;
     followPage();
     ready = true;
@@ -422,7 +432,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
         void start();
         break;
       case "user_id":
-        if (typeof m.user_id === "string" && m.user_id) Promise.resolve().then(() => store().save(m.user_id)).catch(() => {});
+        if (typeof m.user_id === "string" && m.user_id) saveUserId(m.user_id);
         break;
       case "tool_call":
         void runTool(String(m.id), String(m.name), m.args);
@@ -478,6 +488,9 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
     send: (text) => (ready ? post({ type: "send", text }) : void queue.push({ type: "send", text })),
     reset: () => {
       queue.length = 0;
+      context = {};
+      key = newBridgeKey();
+      saveUserId("");
       if (!ready) return;
       ready = false;
       load();

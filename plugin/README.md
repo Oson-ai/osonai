@@ -56,13 +56,15 @@ Claude Code asks you before each file change and command, as it always does.
 ## After the install: what the chat sends
 
 The chat screen it adds talks to the Osonai server (`https://sdk.oson.ai`). When a user chats, the server gets
-their messages, the screen they are on (as listed in `harness/manifest.json` under `context`), and the results
-of the tools the assistant runs, limited to the fields listed in each tool's `output_fields`. The server sends
-these to the language model provider it uses (currently DeepSeek) to write the replies.
+their messages, the name of their time zone, the screen they are on (as listed in `harness/manifest.json` under
+`context`), and the results of the tools the assistant runs, limited to the fields listed in each tool's
+`output_fields`. The server sends these, with the time of each question, to the language model provider it uses
+(currently DeepSeek) to write the replies.
 
-- A conversation ends after 24 hours without use.
-- A trace of each turn, including the message text (with secrets such as tokens removed), is kept for 30 days
+- A conversation is kept for 90 days after its last message, or until the user deletes it.
+- A trace of each turn, including the message text (with secrets such as tokens removed), is kept for 7 days
   to find problems.
+- A copy of the server's data is made every 6 hours and kept for 30 days.
 - The tools run on the phone with the user's own login; the server never gets your backend credentials.
 - Tools that delete data always ask the user on the phone first.
 

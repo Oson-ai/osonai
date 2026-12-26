@@ -11,7 +11,9 @@ The chat screen, the agent loop and the connection to the Osonai server are one 
 own tool functions. They run in the host app, with the host app's own signed-in user token. The token never
 goes to the chat page. The bridge protocol is in `docs/mobile.md`.
 
-Coordinates: `com.github.Oson-ai:osonai:0.2.0` on [JitPack](https://jitpack.io/#Oson-ai/osonai). It depends
+The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
+
+Coordinates: `com.github.Oson-ai:osonai:0.3.0` on [JitPack](https://jitpack.io/#Oson-ai/osonai). It depends
 on `kotlinx-coroutines-android` 1.9.0 (as `api`) and `kotlin-stdlib` 2.1.20.
 
 ## Install
@@ -32,12 +34,12 @@ on `kotlinx-coroutines-android` 1.9.0 (as `api`) and `kotlin-stdlib` 2.1.20.
 
    ```kotlin
    dependencies {
-       implementation("com.github.Oson-ai:osonai:0.2.0")
+       implementation("com.github.Oson-ai:osonai:0.3.0")
    }
    ```
 
 **From source:** `cd packages/android && ./gradlew :osonai:publishToMavenLocal` (JDK 17) writes
-`ai.osonai:osonai-android:0.2.0` to Maven Local; add `mavenLocal()` to your repositories and use those coordinates.
+`ai.osonai:osonai-android:0.3.0` to Maven Local; add `mavenLocal()` to your repositories and use those coordinates.
 
 The steps that built Bozor, our test app, in `examples/shop/android` (Android Gradle Plugin 8.11.0, Kotlin
 2.1.20, Gradle 8.14.3, compileSdk 35):
@@ -168,7 +170,7 @@ A tool function is a `suspend (JSONObject) -> Any?`:
 - It runs on the main thread, in a coroutine scope of the `Osonai`. Only `release()` cancels it, not `Close` or
   a view that leaves the window. Do blocking work in `withContext(Dispatchers.IO)`.
 - It returns any JSON value: `JSONObject`, `JSONArray`, `Map`, `List`, `String`, a number, `Boolean` or `null`.
-- A throw answers the model with `ok: false` and the exception message. Write the message for the model,
+- A throw answers the model with `ok: false` and the first line of the exception message. Write it for the model,
   for example "No product given. Ask the user which product." Every `Throwable` counts, also an `Error`
   such as `TODO()` (`NotImplementedError`) and a `CancellationException` of the function's own `withTimeout`.
 - A tool name with no function, or no tool name, answers `ok: false`. A result that is not JSON (a `NaN` or
@@ -189,7 +191,7 @@ nine tools of the Bozor manifest and opens the chat from every screen.
 | `greeting` | `String?` | none | the first assistant bubble |
 | `suggestions` | `List<String>` | empty | tappable chips under the greeting |
 | `placeholder` | `String?` | `"Type a message"` | the input placeholder |
-| `strings` | `Map<String, String>` | empty | replaces built-in texts of the chat screen by key, for example `mapOf("notNow" to "Hozir emas")`; the keys are in `STRINGS` in `packages/embed/src/ui.ts` |
+| `strings` | `Map<String, String>` | empty | replaces the texts of the chat and the names of tools and values, for example `mapOf("notNow" to "Hozir emas", "label.add_to_cart" to "Savatga qo'shish")`; all keys: [docs/mobile.md](../../docs/mobile.md#texts-of-the-chat) |
 | `theme` | `OsonaiTheme?` | none | `primary`: a CSS color; `mode`: `LIGHT`, `DARK` or `SYSTEM` |
 | `showClose` | `Boolean` | `false` | show the `Close` button; a tap calls `onClose` |
 | `debug` | `Boolean` | `false` | the page sends its trace lines; they go to logcat with the tag `Osonai` |
@@ -198,7 +200,7 @@ nine tools of the Bozor manifest and opens the chat from every screen.
 | `Osonai` member | Meaning |
 |---|---|
 | `tool(name) { args -> ... }` | registers the host app function for a tool; register every tool before the chat view loads |
-| `context` | `Map<String, Any?>` of what is on screen; an open chat gets each new value at once |
+| `context` | `Map<String, Any?>` of what is on screen; only the names that the manifest declares under `context` go to the Osonai server and the model; an open chat gets each new value at once |
 | `send(text)`, `reset()` | send a user message; start a new conversation |
 | `release()` | end the chat: cancel the running tool functions, destroy the current view's WebView |
 | `onTurnEnd(text, tools)` | a turn finished; refresh your screens |

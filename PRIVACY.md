@@ -1,6 +1,6 @@
 # Osonai privacy policy
 
-_Last updated: 25 November 2026_
+_Last updated: 26 December 2026_
 
 Osonai makes an in-app AI assistant for mobile apps: a Claude Code plugin that sets it up, phone SDKs, and a
 server at `https://sdk.oson.ai` that runs the assistant. This page says what data each part handles.
@@ -20,6 +20,7 @@ When someone uses the assistant inside an app, the Osonai server receives:
 
 - the messages they type;
 - what is on their screen, limited to the fields the app's developer lists (for example the open product);
+- the name of the time zone of their phone, for example `Asia/Tashkent`;
 - the results of the actions the assistant runs for them, limited to the fields the developer allows;
 - an anonymous ID the server gives each app install (`usr_…`), which is not linked to a name, email or phone
   number;
@@ -38,8 +39,9 @@ We don't sell this data, use it for ads, or use it to train models.
 
 ### Who else receives it
 
-- **The language model provider** that writes the replies, currently DeepSeek. It receives the messages, screen
-  fields and action results of a conversation, and processes them under its own API terms.
+- **The language model provider** that writes the replies, currently DeepSeek. It receives the messages, with
+  the time and the time zone of each question, and the screen fields and action results of a conversation, and
+  processes them under its own API terms.
 - **Our hosting providers**, which run the server and carry its traffic (a cloud server behind Cloudflare).
 
 We change providers only to keep the service working, and we update this page when we do.
@@ -48,9 +50,10 @@ We change providers only to keep the service working, and we update this page wh
 
 | Data | Kept for |
 |---|---|
-| A conversation (messages, screen fields, action results) | 24 hours after its last message |
-| Traces of each turn (message text and action results, with secrets such as tokens removed) | 30 days |
+| A conversation (messages with their time and time zone, screen fields, action results) | 90 days after its last message, or until the user deletes it in the chat |
+| Traces of each turn (message text and action results, with secrets such as tokens removed) | 7 days |
 | Anonymous install IDs and daily usage counts per app | while the app uses Osonai |
+| A copy of all of the above, made every 6 hours and kept in a private storage at Google Cloud | 30 days after it was made |
 
 ## App developers
 

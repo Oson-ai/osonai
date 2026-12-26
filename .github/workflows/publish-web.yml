@@ -1,8 +1,12 @@
-name: publish @osonai/web
+name: publish to npm
 
 on:
   workflow_dispatch:
     inputs:
+      package:
+        type: choice
+        options: [web, react-native]
+        required: true
       dry_run:
         description: Only build and check the package. Publish nothing.
         type: boolean
@@ -20,7 +24,7 @@ jobs:
       id-token: write
     defaults:
       run:
-        working-directory: packages/web
+        working-directory: packages/${{ inputs.package }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
