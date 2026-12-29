@@ -1,6 +1,6 @@
 {
   "name": "@osonai/web",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Osonai chat for websites: mount() shows the Osonai chat page in a frame and runs the website's own tool functions.",
   "license": "MIT",
   "repository": {

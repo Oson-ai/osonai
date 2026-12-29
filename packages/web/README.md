@@ -9,6 +9,8 @@ chat page. Only the tool results go there.
 
 The chat screen also lists the user's earlier chats: they can open one and go on, rename it or delete it (`docs/mobile.md`, Chat screen).
 
+A link in an answer opens in a new tab.
+
 ## Install
 
 With a script tag:
@@ -73,22 +75,28 @@ The options have the same names and the same meaning as the props of `<OsonaiCha
 | `tools` | yes | |
 | `container` | no | Web only. The element that the chat fills. Without it, the floating chat button shows. |
 | `context` | no | Only the names that the manifest declares under `context` go to the Osonai server and the model. Send a change with `setContext()`. |
-| `title`, `greeting`, `suggestions`, `placeholder`, `strings`, `theme` | no | `strings` replaces the texts of the chat and the names of tools and values; all keys: [docs/mobile.md](../../docs/mobile.md#texts-of-the-chat). `strings.couldNotConnect` also shows when the chat page does not load; a click tries again. Without `theme.mode`, the chat is light or dark as the page is, and changes with it; `"system"` follows the computer. |
+| `title`, `greeting`, `suggestions`, `placeholder`, `strings`, `theme` | no | `suggestions` show when none come from the user's state ([docs/mobile.md](../../docs/mobile.md#chat-screen-what-a-user-and-a-ui-smoke-test-see)). `strings` replaces the texts of the chat and the names of tools and values; all keys: [docs/mobile.md](../../docs/mobile.md#texts-of-the-chat). `strings.couldNotConnect` also shows when the chat page does not load; a click tries again. Without `theme.mode`, the chat is light or dark as the page is, and changes with it; `"system"` follows the computer. |
 | `showClose` | no | Default: `true` with the floating chat button (the Close button closes the panel), `false` in a box. |
 | `debug` | no | Also logs each message that the web script drops. |
 | `userIdStore` | no | Default: the website's own `localStorage`, key `osonai.user_id`. `reset()` calls `save("")`: your store must then forget the id. |
 | `views`, `design`, `imageOrigins` | no | |
 | `go(path)` | no | Web only. Changes the page with the website's router. Return the router's promise when it gives one. Without `go`, the browser loads the page. |
+| `onOpenChat` | no | Web `container` mode. Called when `open()` or `ask()` runs so the page can reveal a hidden drawer or tab holding `container`. |
 | `onTurnEnd`, `onClose`, `onError`, `onOpen` | no | |
 
-## The handle
+## The handle and module functions
+
+`@osonai/web` (and `window.Osonai` in `web.js`) also exports `ask`, `open`, `close`, `setContext`, and `reset` at the
+module level, so buttons anywhere on the site can call `ask("Compare Ceramic Teapot to similar products", { context })`
+without threading the `chat` handle through components. Calls made before `mount()` wait in order and run as soon as
+`mount()` finishes.
 
 | Method | What it does |
 |---|---|
-| `send(text)` | Sends a user message, as if typed. It waits until the chat page is ready. |
-| `reset()` | For the next person. A running answer stops, nothing of the old conversation stays on the page, and the saved user id goes, so the next chat gets a new one. The screen data goes too: call `setContext` after `reset()`, not before. Call it at each sign-out, also at one with a full page load, or the next person on this browser sees the conversation and the earlier chats. The New chat button in the chat starts a new conversation for the same person. |
-| `setContext(context)` | Tells the chat what is on screen now. |
-| `open()`, `close()` | Opens or closes the floating chat panel. In a box, they do nothing. |
+| `ask(prompt, options?)` | Opens the floating chat panel (or calls `onOpenChat` in a box), shallow-merges `options.context` into the current context, stops any running turn or waiting confirmation card, starts a fresh conversation when `options.newChat` is `true` (otherwise continuing the active one), and sends `prompt` immediately. An empty `prompt` behaves like `open(options)`. |
+| `reset()` | For the next person. A running answer stops, nothing of the old conversation stays on the page, and the saved user id goes, so the next chat gets a new one. The screen data goes too: call `setContext` after `reset()`, not before. Call it at each sign-out, after the website itself has signed the person out, also at one with a full page load, or the next person on this browser sees the conversation and the earlier chats. The New chat button in the chat starts a new conversation for the same person. |
+| `setContext(context)` | Tells the chat what is on screen now (replaces the whole context). |
+| `open(options?)`, `close()` | Opens or closes the floating chat panel (or calls `onOpenChat` in a box). `open(options?)` accepts `{ context?, newChat? }`. |
 | `go(path)` | Opens a page of the website. It refuses an address of another website. A line at the top of the website moves until the page is open; then the promise ends, and on a screen less than 640 pixels wide the chat panel closes. Use it in each tool that opens a page. |
 | `destroy()` | Removes the chat, the button and the message listener. With the floating chat button, a `mount()` for the same `appKey` within 2 seconds takes the chat back with its conversation, so a page change that creates your component again does not lose it. |
 

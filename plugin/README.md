@@ -34,12 +34,13 @@ In your app's repository:
    which applies the same rules the Osonai server applies when your app's chat opens, then runs your own
    typecheck or build.
 4. **Shows you a review list.** Tools that only read data are switched on. Tools that change or delete data
-   stay off until you approve them. Payments, purchases, account deletion and login or password changes are
-   never mapped.
+   stay off until you approve them, here or later in the Osonai console. Payments, purchases, account deletion
+   and login or password changes are never mapped.
 5. **Installs the chat, only after you approve:** adds the Osonai SDK to your dependencies, a config file with
    the server address and your app key, one chat screen, and one button or route to open it.
-6. **Offers a GitHub workflow** (`templates/osonai-harness.yml`) that keeps `harness/` up to date on each pull
-   request. It is copied only if you say yes.
+6. **Offers two GitHub workflows**: `templates/osonai-harness.yml` keeps `harness/` up to date on each pull
+   request, `templates/osonai-upload.yml` sends `harness/manifest.json` to Osonai after each merge. They are
+   copied only if you say yes.
 
 ## What it reads, writes, runs and sends
 
@@ -55,11 +56,13 @@ Claude Code asks you before each file change and command, as it always does.
 
 ## After the install: what the chat sends
 
-The chat screen it adds talks to the Osonai server (`https://sdk.oson.ai`). When a user chats, the server gets
-their messages, the name of their time zone, the screen they are on (as listed in `harness/manifest.json` under
-`context`), and the results of the tools the assistant runs, limited to the fields listed in each tool's
-`output_fields`. The server sends these, with the time of each question, to the language model provider it uses
-(currently DeepSeek) to write the replies.
+The chat screen it adds talks to the Osonai server (`https://sdk.oson.ai`). When the chat opens, before the user
+types, the server gets the name of the screen, which data fields the app has, how many rows a list has, whether a
+number is zero, yes/no values, and the language of the phone or a fixed text of the chat, to suggest up to three
+questions. When a user chats, the server gets their messages, the name of their time zone, the screen they are on (as
+listed in `harness/manifest.json` under `context`), and the results of the tools the assistant runs, limited to the
+fields listed in each tool's `output_fields`. The server sends these, with the time of each question, to the language
+model provider it uses (currently DeepSeek) to write the replies.
 
 - A conversation is kept for 90 days after its last message, or until the user deletes it.
 - A trace of each turn, including the message text (with secrets such as tokens removed), is kept for 7 days

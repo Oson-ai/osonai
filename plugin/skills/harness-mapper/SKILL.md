@@ -73,7 +73,7 @@ Read `references/format.md` and write:
 | `harness/design.json` | The app's colors and style, from its theme |
 
 Status: `read`, `navigate` and `local` tools are `approved`. `write` and `destructive` tools are
-`needs_review`; only the developer approves them.
+`needs_review`; only the developer approves them, here or in the Osonai console (Tools).
 
 ### 5. Check
 
@@ -104,6 +104,8 @@ Osonai: 23 tools — 14 on, 9 for you to review
 
 Review (write and destructive):
 - [ ] add_to_cart — adds a product to the cart · "Add to cart" on ProductScreen
+- [ ] archive_order — hides an order (Undo: unarchive_order) · "Archive" on OrdersScreen
+- [ ] unarchive_order — shows a hidden order again · "Restore" on OrdersScreen
 - [ ] remove_from_cart — removes a cart line (asks the user first) · "Remove" on CartScreen
 
 Kept on the phone (the model never gets these):
@@ -134,8 +136,8 @@ Read `references/install.md` and follow it exactly. Show the diff at the end.
 2. **Keep** every tool you did not need to change exactly as it is, `status` included. Never edit a binding
    function marked `// osonai:keep`.
 3. **New** actions: add them as new tools (status by kind, as in step 4).
-4. **Changed** tools (the bound function's arguments or meaning changed): update them, set `write` and
-   `destructive` ones back to `needs_review`.
+4. **Changed** tools (the bound function's arguments or meaning changed, or the tool gets an `undo_with`): update
+   them, set `write` and `destructive` ones back to `needs_review`.
 5. **Broken** tools (the bound function is gone): don't delete them and don't guess. Leave them, and list
    them in the review list under "Broken" with the file and function that vanished.
 6. `rejected` tools and `excluded` actions stay as they are; don't map them again.

@@ -2,7 +2,9 @@ package ai.osonai
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
@@ -28,7 +30,13 @@ import java.security.SecureRandom
  * or when the WebView renderer stopped; then show a new OsonaiChatView. A new view starts a new conversation.
  */
 @SuppressLint("SetJavaScriptEnabled", "ViewConstructor")
-class OsonaiChatView(context: Context, private val osonai: Osonai) : FrameLayout(context) {
+class OsonaiChatView internal constructor(
+    context: Context,
+    private val osonai: Osonai,
+    private val sdkPresented: Boolean,
+) : FrameLayout(context) {
+    constructor(context: Context, osonai: Osonai) : this(context, osonai, false)
+
     private var webView: WebView? = WebView(context)
     private val main = Handler(Looper.getMainLooper())
     internal var ready = false
@@ -112,17 +120,25 @@ class OsonaiChatView(context: Context, private val osonai: Osonai) : FrameLayout
             // A second ready (a view can send one) gets the same init; the page ignores it.
             "ready" -> {
                 ready = true
-                evaluate(osonai.initMessage(loadUserId(), bridgeKey))
+                evaluate(osonai.initMessage(loadUserId(), bridgeKey, sdkPresented))
                 osonai.flush(this)
             }
             "tool_call" -> {
                 val id = m.optString("id")
                 if (id.isEmpty()) Log.e(TAG, "a tool_call with no id is ignored") else runTool(id, m.optString("name"), m.optJSONObject("args") ?: JSONObject())
             }
+            "native" -> evaluate(native(m))
             "user_id" -> m.optString("user_id").takeIf { it.isNotEmpty() }?.let(::saveUserId)
+            "session" -> osonai.sessionId = m.optString("session_id")
             "turn_end" -> osonai.onTurnEnd?.invoke(m.optString("text"), m.optJSONArray("tools").strings())
-            "close" -> osonai.onClose?.invoke()
-            "open" -> osonai.onOpen?.invoke(m.optString("kind"), m.optString("id"))
+            "close" -> {
+                osonai.dismissPresented()
+                osonai.onClose?.invoke()
+            }
+            "open" -> {
+                osonai.dismissPresented()
+                osonai.onOpen?.invoke(m.optString("kind"), m.optString("id"))
+            }
             "error" -> osonai.onError?.invoke(m.optString("message"))
             "log" -> if (osonai.config.debug) Log.println(if (m.optString("level") == "error") Log.ERROR else Log.DEBUG, TAG, m.optString("message"))
         }
@@ -171,6 +187,18 @@ class OsonaiChatView(context: Context, private val osonai: Osonai) : FrameLayout
                 failure(e.message ?: e.toString())
             }
             evaluate(answer)
+        }
+    }
+
+    private fun native(m: JSONObject): JSONObject {
+        val answer = message("tool_result").put("id", m.optString("id"))
+        val uri = Uri.parse(m.optJSONObject("data")?.optString("url").orEmpty())
+        if (m.optString("name") != "open_link" || uri.scheme !in listOf("http", "https")) return answer.put("ok", false).put("error", "not supported")
+        return try {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addCategory(Intent.CATEGORY_BROWSABLE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            answer.put("ok", true)
+        } catch (e: RuntimeException) {
+            answer.put("ok", false).put("error", e.message ?: e.toString())
         }
     }
 

@@ -22,16 +22,19 @@ Get your app key (`osk_pub_…`) by signing up at [console.oson.ai](https://cons
 
 ## Keep it in sync
 
-Copy [`plugin/templates/osonai-harness.yml`](plugin/templates/osonai-harness.yml) to `.github/workflows/` and add the secret
-`ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`). On every pull request it updates `harness/` for the code that
-changed and posts one review comment.
+Copy two files to `.github/workflows/`, and add the secret of each one in the settings of your GitHub repository:
+
+| File | What it does | Secret |
+|---|---|---|
+| [`osonai-harness.yml`](plugin/templates/osonai-harness.yml) | On every pull request: updates `harness/` for the code that changed and posts one review comment | `ANTHROPIC_API_KEY` (or `CLAUDE_CODE_OAUTH_TOKEN`) |
+| [`osonai-upload.yml`](plugin/templates/osonai-upload.yml) | After each merge: sends `harness/manifest.json` to Osonai. In Tools of the [console](https://console.oson.ai) you approve the new tools and switch a tool off | `OSONAI_SECRET_KEY`: a second secret key of your app (`osk_sec_…`), only for this workflow. Write to info@oson.ai |
 
 ## Packages
 
 | Platform | Install | Docs |
 |---|---|---|
 | React Native | `npm install @osonai/react-native react-native-webview` | [packages/react-native](packages/react-native) |
-| Android | JitPack: `com.github.Oson-ai:osonai:0.3.0` | [packages/android](packages/android) |
+| Android | JitPack: `com.github.Oson-ai:osonai:0.4.0` | [packages/android](packages/android) |
 | iOS | Swift package `https://github.com/Oson-ai/osonai` | [packages/ios](packages/ios) |
 
 The bridge between the app and the chat page: [docs/mobile.md](docs/mobile.md). The mapping skill:

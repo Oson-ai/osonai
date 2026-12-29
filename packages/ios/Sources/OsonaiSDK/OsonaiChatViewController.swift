@@ -5,9 +5,15 @@ import WebKit
 public final class OsonaiChatViewController: UIViewController, WKNavigationDelegate {
     public let osonai: Osonai
     private let webView: WKWebView
+    private let sdkPresented: Bool
 
-    public init(osonai: Osonai) {
+    public convenience init(osonai: Osonai) {
+        self.init(osonai: osonai, sdkPresented: false)
+    }
+
+    init(osonai: Osonai, sdkPresented: Bool) {
         self.osonai = osonai
+        self.sdkPresented = sdkPresented
         let config = WKWebViewConfiguration()
         // The content controller retains its handler; the weak proxy keeps the web view from holding Osonai.
         config.userContentController.add(WeakHandler(osonai), name: "osonai")
@@ -34,7 +40,7 @@ public final class OsonaiChatViewController: UIViewController, WKNavigationDeleg
 
     private func load() {
         let url = Bundle.module.url(forResource: "osonai-chat", withExtension: "html")!
-        osonai.attach(webView)
+        osonai.attach(webView, sdkPresented: sdkPresented)
         webView.loadFileURL(url, allowingReadAccessTo: url)
     }
 
@@ -47,6 +53,10 @@ public final class OsonaiChatViewController: UIViewController, WKNavigationDeleg
     public override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
         osonai.hide(webView)
+    }
+
+    public func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async -> WKNavigationActionPolicy {
+        ["file", "about"].contains(navigationAction.request.url?.scheme) ? .allow : .cancel
     }
 
     // iOS can stop the web content process (memory pressure). Load a new chat instead of a blank screen.

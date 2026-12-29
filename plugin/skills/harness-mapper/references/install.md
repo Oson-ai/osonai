@@ -1,6 +1,6 @@
 # Install the chat (step 7)
 
-Follow this exactly; don't improvise. The diff stays small: the dependency, the config, one chat screen, one
+Follow this exactly; don't improvise. The diff stays small: the dependency, the config, one root host or setup call, one
 way to open it. Don't restructure the app.
 
 ## What every app needs
@@ -14,15 +14,12 @@ way to open it. Don't restructure the app.
 | Context | the `context` names of the manifest, kept current by the app |
 
 Put the server and key next to the app's other config (constants file, `.env` the app already reads,
-`BuildConfig`, `Info.plist`). Never in the chat screen itself. A website: at the top of `harness/osonai.ts`,
+`BuildConfig`, `Info.plist`). Never in the chat component itself. A website: at the top of `harness/osonai.ts`,
 as the Website section shows.
 
 ## React Native
 
-1. **Dependencies:** `npm install --save-exact @osonai/react-native@0.3.0 react-native-webview` (or the app's
-   package manager, with the exact version). Then check that the lockfile records `@osonai/react-native` 0.3.0 with
-   integrity `sha512-mzDhG3MXst19WYs7UiWv9i6uP02HrJwZIHU8mA9nGR0x1hFrMhdy0L6L7EYZGzLSM5PHJp4ADB6NqB5qrRXPlQ==`;
-   if it records anything else, stop and tell the developer.
+1. **Dependencies:** `npm install @osonai/react-native react-native-webview` (or the app's package manager).
    Then, if the app has an `ios/` folder: `cd ios && pod install` (macOS only; otherwise tell
    the developer to run it).
 2. **Config:** add `OSONAI_URL` and `OSONAI_APP_KEY` to the app's config module (create `src/osonai.config.ts`
@@ -31,30 +28,35 @@ as the Website section shows.
    export const OSONAI_URL = 'https://sdk.oson.ai';
    export const OSONAI_APP_KEY = 'osk_pub_…';
    ```
-3. **Chat screen:** write this file as `OsonaiScreen.tsx` in the app's screens folder. Replace `__HARNESS__`
+3. **Chat host:** write this file as `Osonai.tsx` in the app's `src/` (or components) folder. Replace `__HARNESS__`
    with the relative path to `harness/`, `__CONFIG__` with the config module, and `__TITLE__` with
    "<App name> assistant". Change nothing else. If the app's `tsconfig` lacks `"resolveJsonModule": true`,
    add it.
 
    ```tsx
-   // Osonai chat screen. Added by the Osonai setup; the tools are in harness/bindings.ts.
-   import { OsonaiChat } from '@osonai/react-native';
+   import {
+     OsonaiHost,
+     ask as askOsonai,
+     close as closeOsonai,
+     open as openOsonai,
+     reset as resetOsonai,
+     setContext as setOsonaiContext,
+   } from '@osonai/react-native';
    import manifest from '__HARNESS__/manifest.json';
    import design from '__HARNESS__/design.json';
    import { tools } from '__HARNESS__/bindings';
    import { OSONAI_APP_KEY, OSONAI_URL } from '__CONFIG__';
 
+   export { askOsonai, closeOsonai, openOsonai, resetOsonai, setOsonaiContext };
+
    type Props = {
-     /** What is on screen now, with the names of harness/manifest.json "context". */
      context?: Record<string, unknown>;
-     onClose?: () => void;
-     /** A tap on a chat card: open the app's screen of that kind for that item. */
      onOpen?: (kind: string, id: string) => void;
    };
 
-   export function OsonaiScreen({ context, onClose, onOpen }: Props) {
+   export function Osonai({ context, onOpen }: Props) {
      return (
-       <OsonaiChat
+       <OsonaiHost
          runtimeUrl={OSONAI_URL}
          appKey={OSONAI_APP_KEY}
          manifest={manifest}
@@ -63,57 +65,53 @@ as the Website section shows.
          views
          context={context}
          title="__TITLE__"
-         showClose={!!onClose}
-         onClose={onClose}
          onOpen={onOpen}
        />
      );
    }
    ```
-4. **Open it:** register the screen in the app's navigator the same way its other screens are (an app with its
-   own navigation, no library: add a route next to the others), and add one way to reach it where the app keeps
-   its main actions: a tab, a header button, or a button labelled "Ask". If the screen is not inside the
-   app's safe area already, wrap it in a view with the safe-area insets as padding and the app's background
-   color. If the app draws its screens on top of each other (its own navigation, no library), give that
-   wrapper `elevation: 50`: Android sends taps to the view with the highest elevation, so a bottom sheet or
-   card from the screen underneath would take the chat's taps. Pass:
+4. **Mount and open it:** render `<Osonai context={...} onOpen={...} />` once near the root of `App.tsx`
+   (it renders nothing until opened, and presents a full-screen modal automatically when `openOsonai()` or
+   `askOsonai(prompt, options)` is called), and add one way to reach it where the app keeps its main actions:
+   a header button or a button labelled "Ask" calling `openOsonai()`. Pass:
    - `context`: the manifest's `context` values from the current screen (route name, the open item's id
      and name);
-   - `onClose`: go back;
-   - `onOpen`: for each `view.open` kind in the manifest, navigate to that item's screen.
+   - `onOpen`: for each `view.open` kind in the manifest, navigate to that item's screen (the built-in modal
+     dismisses itself first).
+   When the user signs out, call `resetOsonai()`. Any screen can also open the chat with a prompt by calling
+   `askOsonai(prompt, { context })`.
 5. **Typecheck:** `npx tsc --noEmit`.
 
 ## Android
 
 1. **Dependency:** add `maven("https://jitpack.io")` to the repositories in `settings.gradle.kts` (if it isn't
-   there), and `implementation("com.github.Oson-ai:osonai:8869e8014f")` to the app module. The version is the
-   commit of release 0.3.0, so the build is pinned to exactly that code.
+   there), and `implementation("com.github.Oson-ai:osonai:0.4.0")` to the app module.
 2. **Config:** `OSONAI_URL` and `OSONAI_APP_KEY` as `buildConfigField`s (or the app's own config object).
 3. **Manifest and design:** copy `harness/manifest.json` and `harness/design.json` into
    `app/src/main/assets/osonai/`. Say that the copies must be refreshed when the harness changes (or add a
    Gradle `copy` task if the app already uses such tasks).
-4. **Chat screen:** one `OsonaiActivity` (or a Compose screen) that creates
-   `Osonai(OsonaiConfig(runtimeUrl, appKey, manifestJson, designJson = …, views = true))` after sign-in,
-   registers `OsonaiTools(...).all.forEach { (name, fn) -> osonai.tool(name, fn) }`, and shows
-   `OsonaiChatView(context, osonai)`. Call `osonai.release()` in `onDestroy`. Full API: the SDK's
-   `packages/android/README.md`.
-5. **Open it:** one entry point (menu item, button). Keep `osonai.context` current from the open screen.
+4. **Chat setup:** create one `Osonai(OsonaiConfig(runtimeUrl, appKey, manifestJson, designJson = …, views = true))`
+   after sign-in, and register `OsonaiTools(...).all.forEach { (name, fn) -> osonai.tool(name, fn) }`. Call
+   `osonai.release()` when the signed-in session or root scope ends. Full API: the SDK's `packages/android/README.md`.
+5. **Open it:** add one entry point (menu item, button) calling `osonai.open()`. The SDK presents its built-in
+   full-screen chat activity automatically, and dismisses it on Close or before `onOpen(kind, id)`. Keep
+   `osonai.context` current from the open screen; any screen button can also run a prompt directly with
+   `osonai.ask(prompt, context)`.
 6. **Compile:** `./gradlew assembleDebug`.
 
 ## iOS
 
-1. **Dependency:** the Swift package `https://github.com/Oson-ai/osonai` at commit
-   `8869e8014fa07c505e2310d4c72cedff6011ce6c` (release 0.3.0; in Xcode the dependency rule "Commit", in
-   `Package.swift` `revision:`), product `OsonaiSDK`.
+1. **Dependency:** the Swift package `https://github.com/Oson-ai/osonai` (from `0.4.0`), product `OsonaiSDK`.
    Editing `project.pbxproj` by hand breaks projects: tell the developer to add it (Xcode → File → Add Package
    Dependencies), unless the app uses `Package.swift` or XcodeGen / Tuist, where you add it in that file.
 2. **Config:** `OSONAI_URL` and `OSONAI_APP_KEY` in the app's config (constants file or `Info.plist`).
 3. **Manifest and design:** add `harness/manifest.json` and `harness/design.json` to the app bundle (an Xcode
    16 synchronized folder picks them up; otherwise tell the developer to add them to the target).
-4. **Chat screen:** one `Osonai(config: OsonaiConfig(...))` after sign-in, register
-   `OsonaiTools.all(...)` with `osonai.tool(name, fn)`, show `OsonaiChatView(osonai:)` full screen with
-   `.ignoresSafeArea()`. Full API: the SDK's `packages/ios/README.md`.
-5. **Open it:** one entry point. Keep `osonai.context` current.
+4. **Chat setup:** create one `Osonai(config: OsonaiConfig(...))` after sign-in, and register
+   `OsonaiTools.all(...)` with `osonai.tool(name, fn)`. Full API: the SDK's `packages/ios/README.md`.
+5. **Open it:** add one entry point calling `osonai.open()`. The SDK presents `OsonaiChatViewController`
+   full screen automatically, and dismisses it on Close or before `onOpen(kind, id)`. Keep `osonai.context`
+   current; any screen button can also run a prompt directly with `osonai.ask(prompt, context: ...)`.
 6. **Compile:** `xcodebuild build` (macOS only; otherwise say it was not compiled).
 
 ## Website
@@ -127,8 +125,6 @@ shows as a floating chat button in the bottom right corner of every page.
    `tsconfig` lacks `"resolveJsonModule": true`, add it.
 
    ```ts
-   // Osonai chat for this website. Added by the Osonai setup; the tools are in ./bindings.
-   // The chat comes from the Osonai server as one script (web.js) and shows as a floating chat button.
    import manifest from './manifest.json';
    import design from './design.json';
    import { tools, site } from './bindings';
@@ -136,26 +132,37 @@ shows as a floating chat button in the bottom right corner of every page.
    const OSONAI_URL = 'https://sdk.oson.ai';
    const OSONAI_APP_KEY = '__KEY__';
 
-   /** What is on screen now, with the names of manifest.json "context", read from the page address. */
    function contextNow(): Record<string, unknown> {
      // FILL: one value for each "context" name of the manifest, from location.pathname and location.search.
      return { current_page: location.pathname };
    }
 
-   /** A tap on a chat card: the page of that kind for that item. */
    const PAGES: Record<string, (id: string) => string> = {
      // FILL: one line for each view "open" kind of the manifest, for example:
      // product: (id) => `/products/${encodeURIComponent(id)}`,
    };
 
+   type OpenOptions = { context?: Record<string, unknown>; newChat?: boolean };
    type Chat = {
+     ask(prompt: string, options?: OpenOptions): void;
+     open(options?: OpenOptions): void;
+     close(): void;
      setContext(context: Record<string, unknown>): void;
      go(path: string): Promise<void>;
      reset(): void;
      destroy(): void;
    };
    declare global {
-     interface Window { Osonai?: { mount(options: Record<string, unknown>): Chat } }
+     interface Window {
+       Osonai?: {
+         mount(options: Record<string, unknown>): Chat;
+         ask(prompt: string, options?: OpenOptions): void;
+         open(options?: OpenOptions): void;
+         close(): void;
+         setContext(context: Record<string, unknown>): void;
+         reset(): void;
+       };
+     }
    }
 
    let script: Promise<void> | undefined;
@@ -174,10 +181,14 @@ shows as a floating chat button in the bottom right corner of every page.
      }));
    }
 
-   /**
-    * Shows the floating chat button. Call it once, in the browser, after the page shows.
-    * go: changes the page with the site's router, and returns the router's promise when it gives one.
-    */
+   export function askOsonai(prompt: string, options?: OpenOptions): void {
+     void loadScript().then(() => window.Osonai?.ask(prompt, options));
+   }
+
+   export function openOsonai(options?: OpenOptions): void {
+     void loadScript().then(() => window.Osonai?.open(options));
+   }
+
    export function startOsonai(go: (path: string) => unknown = (path) => location.assign(path)) {
      let chat: Chat | undefined;
      let stopped = false;
@@ -189,7 +200,6 @@ shows as a floating chat button in the bottom right corner of every page.
            appKey: OSONAI_APP_KEY,
            manifest,
            design,
-           // The chat button and the chat's header in the site's own color.
            theme: { primary: (design as { colors?: { primary?: string } }).colors?.primary },
            tools,
            views: true,
@@ -201,17 +211,15 @@ shows as a floating chat button in the bottom right corner of every page.
              if (page) site.go(page(id));
            },
          });
-         // From now on a line at the top of the site shows while a page opens, and site.go ends when it is open.
          site.go = chat.go;
        },
        (e: Error) => console.warn(e.message),
      );
      return {
-       /** Call after the site changes the page without a full page load. */
+       ask: (prompt: string, options?: OpenOptions) => void started.then(() => chat?.ask(prompt, options)),
+       open: (options?: OpenOptions) => void started.then(() => chat?.open(options)),
        pageChanged: () => chat?.setContext(contextNow()),
-       /** Call when the user signs out: the next person gets a new, empty chat. */
        signedOut: () => void started.then(() => chat?.reset()),
-       /** Removes the chat button and the chat. */
        stop: () => {
          stopped = true;
          chat?.destroy();
@@ -232,7 +240,8 @@ shows as a floating chat button in the bottom right corner of every page.
 
 2. **Start it on every page.** Add it in one place that every page uses, and that runs in the browser
    after the page shows. Call `startOsonai(go)` once with the site's router, call `pageChanged()` after each
-   page change without a full page load, and call `stop()` when that place goes away.
+   page change without a full page load, and call `stop()` when that place goes away. Any page button can
+   import `askOsonai` or `openOsonai` from `harness/osonai` to open the chat with or without a prompt.
    - **Next.js (App Router):** write this file as `OsonaiChat.tsx` next to the site's other components,
      and render `<OsonaiChat />` once inside `<body>` of the root `app/layout.tsx`. Replace `__HARNESS__`
      with the import path of `harness/`. Pages Router: the same file, from `next/router`
@@ -240,7 +249,6 @@ shows as a floating chat button in the bottom right corner of every page.
 
      ```tsx
      'use client';
-     // Osonai chat button on every page. Added by the Osonai setup.
      import { useEffect, useRef } from 'react';
      import { usePathname, useRouter } from 'next/navigation';
      import { startOsonai } from '__HARNESS__/osonai';
@@ -283,7 +291,7 @@ shows as a floating chat button in the bottom right corner of every page.
    signed-in user, and runs only after the site knows it:
 
    ```tsx
-   const { user, loading } = useAuth(); // the site's own
+   const { user, loading } = useAuth();
    useEffect(() => {
      if (!loading && !user) chat.current?.signedOut();
    }, [loading, user]);

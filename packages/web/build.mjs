@@ -4,13 +4,15 @@
 // `npm run build` then writes dist/index.d.ts with tsc.
 import { build } from "esbuild";
 import { join } from "node:path";
+import pkg from "./package.json" with { type: "json" };
 
 const here = import.meta.dirname;
 const common = {
   entryPoints: [join(here, "src/index.ts")],
   bundle: true,
-  platform: "browser", // a node: import fails the build here
-  target: ["es2020", "safari15"], // the same as the chat page (packages/embed/build.mjs)
+  platform: "browser",
+  target: ["es2020", "safari15"],
+  define: { SDK: JSON.stringify(`web/${pkg.version}`) },
   logLevel: "warning",
 };
 await build({ ...common, outfile: join(here, "dist/osonai-web.js"), format: "iife", globalName: "Osonai", minify: true });

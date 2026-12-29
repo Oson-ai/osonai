@@ -87,6 +87,23 @@ Unsure between `write` and `destructive`? Choose `destructive`. Anything that ac
 ("clear the cart", "reset progress") is `destructive`. A `local` tool that changes saved data (a setting) is
 `write`.
 
+**Undo.** Add `undo_with` (format.md, "Undo") to a tool when the app has a function that puts back exactly what was there:
+
+- two functions that are each other's reverse: `archive_order` and `unarchive_order`, with the same id from `args`;
+- a function that sets a value: `set_cart_quantity`, `set_language`. It undoes itself with the old value from its result.
+  When the app's function does not return the old value, the binding reads it first, with the app's own code, and adds it
+  to the result.
+
+Leave it out when:
+
+- the reverse deletes something, or needs `confirm`;
+- the change left the app: a message, an order, an invitation, a payment;
+- the old value is not known, or the reverse takes away more than the change added (`add_to_cart` adds one,
+  `remove_from_cart` removes all);
+- the tool changes many items at once.
+
+`undo_with` never takes the place of `confirm`.
+
 ## 6. Output allowlist
 
 The function usually returns more than the agent needs, often with personal data. `output_fields` lists
@@ -176,10 +193,12 @@ reached.
 
 - `manifest_version` is 1; `app.name` is set; `tools` is a list; the manifest holds at most 256 KB.
 - Every tool: a unique snake_case `name` of at most 64 characters, not starting with `osonai_`; a `description`;
-  `kind` is `read`, `write`, `destructive`, `navigate` or `local`; `confirmation` is `none`, `undo` or `confirm`;
+  `kind` is `read`, `write`, `destructive`, `navigate` or `local`; `confirmation` is `none` or `confirm`;
   `status` is `approved`, `needs_review` or `rejected`; `params` is a JSON Schema object whose `required` names
   are all in `properties`.
 - `destructive` tools have `confirmation: "confirm"`.
+- `undo_with` only on `write` and `destructive` tools. It is `{ tool, bound }`; each `bound` entry is
+  `{ "from": "args.<name>" }` or `{ "from": "result.<path>" }`. Its tool is a `write` tool with `confirmation: "none"`.
 - `preload` only on `read` tools.
 - No param says who the user is or carries a credential: `user_id`, `userId`, `token`, `access_token`,
   `session_id`, `password`, `api_key`, … (the whole name; `author` or `session_name` are fine).
@@ -195,6 +214,9 @@ reached.
 - Every tool has a non-empty `output_fields`, each entry is a path (`data.name`, `items[].name`), and the list is
   not only a wrapper (`data`, `result`, `items`, `response`).
 - No param is an ID (`id`, `…_id`, `…Id`) unless `resolve` or `bound` fills it.
+- `undo_with.bound` has every argument that the undo tool needs and no other, and each `args.<name>` is an argument of
+  the change. A tool with `undo_with` is `approved` only when its undo tool is `approved`; else set it to
+  `needs_review`. Never approve the undo tool yourself.
 - `binding` has `target` and a known `call_type`; `sources` has at least one line.
 - Every param has a `type` (or `enum`) and a `description`.
 - No `approved` `read`, `navigate` or `local` tool is bound to a function that starts with a verb that

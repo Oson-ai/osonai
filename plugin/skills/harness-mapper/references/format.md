@@ -112,6 +112,7 @@ A shop app, three tools:
 | `description` | 1–3 sentences in user terms |
 | `kind` | `read` · `write` · `destructive` · `navigate` · `local` |
 | `confirmation` | `none`, or `confirm` (always for `destructive`) |
+| `undo_with` | optional, on a `write` or `destructive` tool: the tool that puts the old state back, so that the chat shows an Undo button; see below, and `rules.md` §5 for when |
 | `preload` | `true` only on a small, user-owned `read` list a resolver uses |
 | `params` | JSON Schema object: only what the user says. Every property has a `type` (or `enum`) and a `description` |
 | `bound` | keyed by the function's argument name: `{ "from": "context.<name>" }`, plus `overridable` or `overridable_by` for a default the user may replace |
@@ -135,6 +136,26 @@ The SDK builds the arguments before it calls the function:
 - the other params, under their own names.
 
 So a function bound to `api.addToCart(productId, quantity)` gets `{ productId, quantity }`.
+
+### Undo
+
+A tap on Undo runs another tool of the manifest, without the model:
+
+```json
+"undo_with": {
+  "tool": "set_cart_quantity",
+  "bound": {
+    "productId": { "from": "args.productId" },
+    "quantity": { "from": "result.previousQuantity" }
+  }
+}
+```
+
+`tool` is a `write` tool with `confirmation` `none`; a tool can name itself. `bound` gives every argument that the undo
+tool's function needs, under the function's own names (its `fixed` values are added). `args.<name>` is an argument that
+the change's function got. `result.<path>` is a field of what it returned, also one that is not in `output_fields`: this
+value stays on the phone. There is no path into a list, and nothing comes from the screen: the user can be on another
+screen now. When a value is missing, the chat shows no button.
 
 ### View
 
@@ -279,7 +300,7 @@ app's model objects into maps (or `JSONObject`) with the fields the manifest nee
 
 ## 3. harness/design.json
 
-The app's look, so the chat's cards match it. Take the values from the app's theme (colors file,
+The app's look, so the chat and its cards match it. Take the values from the app's theme (colors file,
 `colors.xml`, asset catalog). Leave out what you can't find.
 
 ```json

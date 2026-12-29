@@ -19,6 +19,13 @@ export interface OsonaiUserIdStore {
   save(id: string): Promise<void>;
 }
 
+export interface OsonaiOpenOptions {
+  context?: Record<string, unknown>;
+  newChat?: boolean;
+}
+
+export type OsonaiAskOptions = OsonaiOpenOptions;
+
 export interface OsonaiWebOptions {
   runtimeUrl: string;
   appKey: string;
@@ -43,7 +50,6 @@ export interface OsonaiWebOptions {
   userIdStore?: OsonaiUserIdStore;
   /** The model may answer with views (HTML it writes) that the chat shows and the user can tap (docs/mobile.md). */
   views?: boolean;
-  /** The app's harness/design.json: the colors, font and style of those views. */
   design?: object;
   /** Origins those views may load pictures from, for example ["https://cdn.example.com"]. Nothing else loads. */
   imageOrigins?: string[];
@@ -52,18 +58,17 @@ export interface OsonaiWebOptions {
   onError?: (message: string) => void;
   /** A tap on a chat card: open the website's page of that kind for that item, for example ("product", "p_101"). */
   onOpen?: (kind: string, id: string) => void;
+  onOpenChat?: () => void;
   go?: (path: string) => unknown;
 }
 
 export interface OsonaiWebChat {
-  /** Sends a user message, as if typed. */
-  send(text: string): void;
+  ask(prompt: string, options?: OsonaiAskOptions): void;
   /** Why: the user signed out. The next person gets a new, empty chat, a new user id and none of the earlier chats. */
   reset(): void;
   /** What is on screen now. */
   setContext(context: Record<string, unknown>): void;
-  /** Floating chat button: opens the chat. In a box: does nothing. */
-  open(): void;
+  open(options?: OsonaiOpenOptions): void;
   /** Floating chat button: closes the chat. In a box: does nothing. */
   close(): void;
   go(path: string): Promise<void>;
@@ -109,16 +114,45 @@ async function loadUserId(store: OsonaiUserIdStore, saved: Promise<void>): Promi
   }
 }
 
-// The brand color and the color on it: the rule of the chat page (packages/embed/src/ui.ts, applyTheme).
-const hexOf = (s: string | undefined) => {
-  const h = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(s?.trim() ?? "")?.[1] ?? "0f766e";
-  return `#${(h.length === 3 ? [...h].map((c) => c + c).join("") : h).toLowerCase()}`;
-};
+function hexOf(color: unknown): string | undefined {
+  const css = typeof color === "string" ? color.trim() : "";
+  const digits = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(css)?.[1];
+  if (digits) return `#${(digits.length === 3 ? [...digits].map((d) => d + d).join("") : digits).toLowerCase()}`;
+  if (!css) return undefined;
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1;
+  const dot = canvas.getContext("2d")!;
+  dot.fillStyle = "rgba(0,0,0,0)";
+  dot.fillStyle = css;
+  dot.fillRect(0, 0, 1, 1);
+  const [r, g, b, alpha] = dot.getImageData(0, 0, 1, 1).data;
+  return alpha === 255 ? `#${[r!, g!, b!].map((n) => n.toString(16).padStart(2, "0")).join("")}` : undefined;
+}
 const lum = (hex: string) => {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
 };
-const onBrand = (hex: string) => ((1 + 0.05) / (lum(hex) + 0.05) >= 4.5 ? "#ffffff" : "#16181b");
+const contrast = (a: string, b: string) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+const textOn = (hex: string) => (contrast("#ffffff", hex) >= 4.5 ? "#ffffff" : "#16181b");
+
+type Colors = { primary?: string; background?: string; text?: string };
+
+function looksOf(options: OsonaiWebOptions) {
+  const design = options.design as { colors?: Colors; dark?: Colors } | undefined;
+  const brand = hexOf(design?.colors?.primary) ?? hexOf(options.theme?.primary) ?? "#0f766e";
+  const css = (own: Colors | undefined, plain: string, edge: string) => {
+    const primary = hexOf(own?.primary) ?? brand;
+    const background = hexOf(own?.background) ?? plain;
+    const text = hexOf(own?.text);
+    const plainText = textOn(background);
+    return `--brand:${primary};--on-brand:${textOn(primary)};--bg:${background};--edge:${edge};color:${text && contrast(text, background) >= Math.min(4.5, contrast(plainText, background)) ? text : plainText}`;
+  };
+  return {
+    brand,
+    light: css(design?.colors, "#ffffff", "rgba(0,0,0,.08)"),
+    dark: css(design?.dark, "#121315", "rgba(255,255,255,.16)"),
+  };
+}
 
 const ICON_CHAT = "M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z";
 const ICON_CLOSE = "M6 6l12 12M18 6 6 18";
@@ -143,8 +177,6 @@ const LAUNCHER_CSS = `
   background:var(--bg);box-shadow:0 0 0 1px var(--edge),0 12px 40px rgba(0,0,0,.22),0 2px 8px rgba(0,0,0,.12);
   visibility:hidden;opacity:0;transform:translateY(8px);transition:opacity .2s,transform .2s,visibility 0s .2s}
 .panel.open{visibility:visible;opacity:1;transform:none;transition:opacity .2s,transform .2s}
-.light{--bg:#ffffff;--edge:rgba(0,0,0,.08);color:#16181b}.dark{--bg:#121315;--edge:rgba(255,255,255,.16);color:#f2f3f5}
-.system{--bg:#ffffff;--edge:rgba(0,0,0,.08);color:#16181b}@media (prefers-color-scheme:dark){.system{--bg:#121315;--edge:rgba(255,255,255,.16);color:#f2f3f5}}
 .launcher{all:initial;position:fixed;right:20px;bottom:20px;width:56px;height:56px;border-radius:50%;cursor:pointer;
   display:grid;place-items:center;background:var(--brand);color:var(--on-brand);
   box-shadow:0 4px 14px rgba(0,0,0,.18),0 1px 3px rgba(0,0,0,.12);transition:transform .1s}
@@ -158,9 +190,9 @@ function launcher(options: OsonaiWebOptions, panel: HTMLElement, frame: HTMLIFra
   host.setAttribute("data-osonai", "");
   host.style.cssText = "all:initial !important;position:fixed !important;z-index:2147483000 !important";
   const root = host.attachShadow({ mode: "closed" });
-  const brand = hexOf(options.theme?.primary);
+  const { light, dark } = looksOf(options);
   const style = document.createElement("style");
-  style.textContent = `:host{--brand:${brand};--on-brand:${onBrand(brand)}}${LAUNCHER_CSS}`;
+  style.textContent = `.light,.system{${light}}.dark{${dark}}@media (prefers-color-scheme:dark){.system{${dark}}}${LAUNCHER_CSS}`;
   panel.className = "panel";
   panel.id = "osonai-panel";
   const button = document.createElement("button");
@@ -193,10 +225,12 @@ function launcher(options: OsonaiWebOptions, panel: HTMLElement, frame: HTMLIFra
   document.body.append(host);
   const hide = (on: boolean) => host.style.setProperty("display", on ? "none" : "block", "important");
   const setMode = (mode: Mode) => {
-    panel.classList.remove("light", "dark", "system");
-    panel.classList.add(mode);
+    for (const part of [panel, button]) {
+      part.classList.remove("light", "dark", "system");
+      part.classList.add(mode);
+    }
   };
-  return { open, close, hide, setMode, remove: () => host.remove() };
+  return { open, close, isOpen: () => isOpen, hide, setMode, remove: () => host.remove() };
 }
 
 const LOOK_AT = [[0.5, 0.5], [0.5, 0.15], [0.5, 0.85], [0.25, 0.5], [0.05, 0.5]] as const;
@@ -253,8 +287,43 @@ async function addressChanged(from: string, longest: number): Promise<boolean> {
   return location.href !== from;
 }
 
+declare const SDK: string;
 const KEPT_MS = 2000;
 const kept = new Map<string, (options: OsonaiWebOptions) => OsonaiWebChat>();
+let active: OsonaiWebChat | undefined;
+const pending: Array<(chat: OsonaiWebChat) => void> = [];
+
+function activate(chat: OsonaiWebChat): OsonaiWebChat {
+  active = chat;
+  for (const run of pending.splice(0)) run(chat);
+  return chat;
+}
+
+export function ask(prompt: string, options?: OsonaiAskOptions): void {
+  if (active) active.ask(prompt, options);
+  else pending.push((c) => c.ask(prompt, options));
+}
+
+export function open(options?: OsonaiOpenOptions): void {
+  if (active) active.open(options);
+  else pending.push((c) => c.open(options));
+}
+
+export function close(): void {
+  if (active) active.close();
+  else pending.push((c) => c.close());
+}
+
+export function setContext(context: Record<string, unknown>): void {
+  if (active) active.setContext(context);
+  else pending.push((c) => c.setContext(context));
+}
+
+export function reset(): void {
+  pending.length = 0;
+  if (active) active.reset();
+  else void pageStore.save("");
+}
 
 export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   for (const name of ["runtimeUrl", "appKey", "manifest", "tools"] as const) {
@@ -263,7 +332,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   const base = options.runtimeUrl.replace(/\/+$/, "");
   const app = `${base} ${options.appKey}`;
   const floating = !options.container;
-  if (floating && kept.has(app)) return kept.get(app)!(options);
+  if (floating && kept.has(app)) return activate(kept.get(app)!(options));
   const runtimeOrigin = new URL(base).origin;
   const store = () => options.userIdStore ?? pageStore;
   let saved = Promise.resolve();
@@ -274,7 +343,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   let context = options.context ?? {};
   let ready = false;
   let generation = 0;
-  const queue: object[] = [];
+  const queue: Array<{ type: string; text?: string }> = [];
 
   const box = document.createElement("div");
   const frame = document.createElement("iframe");
@@ -305,7 +374,8 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
     frame.focus();
   });
   let show = () => {};
-  const shown = new Promise<void>((r) => (show = r));
+  const untilShown = () => new Promise<void>((r) => (show = r));
+  let shown = untilShown();
   frame.title = options.title ?? options.strings?.title ?? "Osonai chat";
   frame.allow = "clipboard-write";
   frame.style.cssText = "display:block;width:100%;height:100%;border:0";
@@ -322,7 +392,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
     if (target.protocol !== location.protocol || target.host !== location.host) throw new Error("go() opens only pages of this website.");
     const samePage = location.pathname.endsWith(target.pathname);
     if (target.href !== from) {
-      const line = movingLine(hexOf(options.theme?.primary));
+      const line = movingLine(looksOf(options).brand);
       const listening = new AbortController();
       const personCameBack = new Promise<true>((r) => addEventListener("pageshow", (e) => e.persisted && r(true), { signal: listening.signal }));
       try {
@@ -408,6 +478,8 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
         design: o.design,
         imageOrigins: o.imageOrigins,
         bridgeKey: key,
+        sdk: SDK,
+        ...(queue.some((q) => q.type === "ask" && !!q.text) ? { skipSuggestions: true } : {}),
       },
     });
     for (const q of queue.splice(0)) post(q);
@@ -461,6 +533,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   window.addEventListener("message", onMessage);
   const panel = floating ? launcher(options, box, frame, () => (followPage(), loadOnce(), show())) : undefined;
   if (floating) {
+    followPage();
     const preload = () => void (window.requestIdleCallback ?? setTimeout)(loadOnce);
     if (document.readyState === "complete") preload();
     else window.addEventListener("load", preload, { once: true });
@@ -474,6 +547,7 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
   let removal: ReturnType<typeof setTimeout> | undefined;
   const remove = () => {
     kept.delete(app);
+    if (active === chat) active = undefined;
     generation++;
     ready = false;
     window.removeEventListener("message", onMessage);
@@ -484,8 +558,43 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
     if (panel) panel.remove();
     else box.remove();
   };
+  const showChat = () => {
+    if (panel) {
+      panel.open();
+      frame.focus();
+    } else {
+      options.onOpenChat?.();
+      frame.focus();
+    }
+  };
+  const mergeContext = (extra?: Record<string, unknown>) => {
+    if (!extra || typeof extra !== "object" || Array.isArray(extra)) return undefined;
+    context = { ...context, ...extra };
+    return extra;
+  };
+  const runOpen = (prompt: string, opts?: OsonaiOpenOptions) => {
+    const added = mergeContext(opts?.context);
+    const text = typeof prompt === "string" ? prompt.trim() : "";
+    const fresh = opts?.newChat === true;
+    showChat();
+    if (ready) {
+      if (text || fresh) {
+        post({
+          type: "ask",
+          ...(text ? { text } : {}),
+          ...(added ? { context: added } : {}),
+          ...(fresh ? { newChat: true } : {}),
+        });
+      } else if (added) {
+        post({ type: "context", context });
+      }
+    } else {
+      if (text || fresh) queue.length = 0;
+      if (text) queue.push({ type: "ask", text });
+    }
+  };
   const chat: OsonaiWebChat = {
-    send: (text) => (ready ? post({ type: "send", text }) : void queue.push({ type: "send", text })),
+    ask: (prompt, opts) => runOpen(prompt, opts),
     reset: () => {
       queue.length = 0;
       context = {};
@@ -493,16 +602,18 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
       saveUserId("");
       if (!ready) return;
       ready = false;
+      if (panel && !panel.isOpen()) shown = untilShown();
       load();
     },
     setContext: (c) => {
       context = c ?? {};
       post({ type: "context", context });
     },
-    open: () => panel?.open(),
+    open: (opts) => runOpen("", opts),
     close: () => panel?.close(),
     go,
     destroy: () => {
+      if (active === chat) active = undefined;
       if (!panel || !box.isConnected) return remove();
       panel.hide(true);
       clearTimeout(removal);
@@ -517,5 +628,5 @@ export function mount(options: OsonaiWebOptions): OsonaiWebChat {
       });
     },
   };
-  return chat;
+  return activate(chat);
 }
