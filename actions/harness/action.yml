@@ -134,7 +134,7 @@ runs:
         REVIEW="$RUNNER_TEMP/osonai-review.md"
         [ -s "$REVIEW" ] || exit 0
         BODY="$RUNNER_TEMP/osonai-comment.md"
-        { echo "<!-- osonai-review -->"; cat "$REVIEW"; echo; echo "_Approve a tool by setting its \`status\` to \`approved\` in \`harness/manifest.json\`._"; } > "$BODY"
+        { echo "<!-- osonai-review -->"; cat "$REVIEW"; echo; echo "_Approve a tool by setting its \`status\` to \`approved\` in \`harness/manifest.json\`, or after the merge in the Osonai console, Tools._"; } > "$BODY"
         # One comment per pull request: edit it on later runs instead of adding more.
         ID="$(gh api "repos/$GITHUB_REPOSITORY/issues/$PR/comments" --paginate --jq '.[] | select(.body | startswith("<!-- osonai-review -->")) | .id' | head -n1)"
         if [ -n "$ID" ]; then

@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import UIKit
 import WebKit
 import os
 
@@ -38,7 +39,7 @@ public struct OsonaiConfig {
     public var userIdStore: OsonaiUserIdStore
     /// The model may answer with views (HTML it writes) that the chat shows and the user can tap (docs/mobile.md).
     public var views: Bool
-    /// The app's harness/design.json, as JSON bytes: the colors, font and style of those views.
+    /// The app's harness/design.json, as JSON bytes: the colors, font and style of the chat and those views.
     public var design: Data?
     /// Origins those views may load pictures from, for example ["https://cdn.example.com"]. Nothing else loads.
     public var imageOrigins: [String]
@@ -117,14 +118,21 @@ public final class Osonai {
     /// A thrown error goes to the model as its message.
     public typealias Tool = @Sendable ([String: Any]) async throws -> Any?
 
+    private static let sdk = "ios/0.4.0"
+
     public let config: OsonaiConfig
+    private var mergingContext = false
     /// What is on screen now. An open chat gets it at once; a chat that opens later gets it at start.
     public var context: [String: Any] = [:] {
-        didSet { post(["type": "context", "context": context]) }
+        didSet {
+            guard !mergingContext else { return }
+            post(["type": "context", "context": context])
+        }
     }
     /// A turn finished: the reply text and the names of the tools that ran.
     public var onTurnEnd: ((_ text: String, _ tools: [String]) -> Void)?
     public var onClose: (() -> Void)?
+    public var onOpenChat: (() -> Void)?
     /// The user tapped a card in the chat that names a host app screen (manifest view `open`), for example
     /// kind "product" and the product id. Open that screen here.
     public var onOpen: ((_ kind: String, _ id: String) -> Void)?
@@ -132,10 +140,13 @@ public final class Osonai {
     public var onError: ((_ message: String) -> Void)?
 
     private var tools: [String: Tool] = [:]
-    /// The chat on screen: the target of context, send and reset.
+    /// The chat on screen: the target of context, ask and reset.
     private weak var webView: WKWebView?
+    private weak var presentedController: OsonaiChatViewController?
     /// The chat pages that got init.
     private let startedPages = NSHashTable<WKWebView>.weakObjects()
+    private let sdkPresentedPages = NSHashTable<WKWebView>.weakObjects()
+    private var sessionId = ""
     private var queue: [[String: Any]] = []
     private let log = Logger(subsystem: "ai.osonai.sdk", category: "chat")
     /// One random key per chat web view, sent in init. The page sends it with every message after init;
@@ -151,20 +162,35 @@ public final class Osonai {
         tools[name] = fn
     }
 
-    /// Sends a user message, as if typed. Before the chat is open, it waits for the next chat.
-    public func send(_ text: String) {
-        post(["type": "send", "text": text])
+    /// Opens the chat and sends `prompt`, as if typed.
+    public func ask(_ prompt: String, context: [String: Any]? = nil, newChat: Bool = false) {
+        runOpen(prompt, context: context, newChat: newChat)
+    }
+
+    /// Opens the chat without sending a message.
+    public func open(context: [String: Any]? = nil, newChat: Bool = false) {
+        runOpen("", context: context, newChat: newChat)
+    }
+
+    /// Dismisses the chat when presented by the SDK.
+    public func close() {
+        dismissPresented()
     }
 
     /// Starts a new conversation.
     public func reset() {
-        post(["type": "reset"])
+        sessionId = ""
+        queue.removeAll()
+        if let webView, startedPages.contains(webView) {
+            evaluate(["type": "reset"], in: webView)
+        }
     }
 
     /// A new chat page loads in this web view; messages wait for its `ready`.
-    func attach(_ webView: WKWebView) {
+    func attach(_ webView: WKWebView, sdkPresented: Bool = false) {
         self.webView = webView
         startedPages.remove(webView)
+        if sdkPresented { sdkPresentedPages.add(webView) }
     }
 
     /// The chat leaves the screen (closed, or covered): send and reset wait for the next chat on screen.
@@ -192,11 +218,18 @@ public final class Osonai {
         switch type {
         case "ready": start(webView)
         case "tool_call": run(msg, in: webView)
+        case "native": native(msg, in: webView)
         case "user_id":
             if let id = msg["user_id"] as? String, !id.isEmpty { config.userIdStore.save(id) }
+        case "session":
+            if let id = msg["session_id"] as? String { sessionId = id }
         case "turn_end": onTurnEnd?(msg["text"] as? String ?? "", msg["tools"] as? [String] ?? [])
-        case "close": onClose?()
-        case "open": onOpen?(msg["kind"] as? String ?? "", msg["id"] as? String ?? "")
+        case "close":
+            dismissPresented()
+            onClose?()
+        case "open":
+            dismissPresented()
+            onOpen?(msg["kind"] as? String ?? "", msg["id"] as? String ?? "")
         case "error": fail(msg["message"] as? String ?? "unknown error")
         case "log":
             log.debug("\(msg["level"] as? String ?? "", privacy: .public): \(msg["message"] as? String ?? "", privacy: .public)")
@@ -213,12 +246,16 @@ public final class Osonai {
         var c: [String: Any] = [
             "runtimeUrl": config.runtimeURL.absoluteString, "appKey": config.appKey, "manifest": manifest,
             "tools": Array(tools.keys), "context": context, "suggestions": config.suggestions, "theme": theme,
-            "showClose": config.showClose, "debug": config.debug, "strings": config.strings,
+            "showClose": config.showClose || sdkPresentedPages.contains(webView), "debug": config.debug, "strings": config.strings,
         ]
         c["title"] = config.title
         c["greeting"] = config.greeting
         c["placeholder"] = config.placeholder
         if let id = config.userIdStore.load(), !id.isEmpty { c["userId"] = id }
+        if !sessionId.isEmpty { c["sessionId"] = sessionId }
+        if queue.contains(where: { ($0["type"] as? String) == "ask" && !(($0["text"] as? String ?? "").isEmpty) }) {
+            c["skipSuggestions"] = true
+        }
         c["views"] = config.views
         c["imageOrigins"] = config.imageOrigins
         if let data = config.design {
@@ -228,6 +265,8 @@ public final class Osonai {
             c["design"] = design
         }
         c["bridgeKey"] = bridgeKey(for: webView)
+        c["sdk"] = Self.sdk
+        c["abilities"] = ["open_link"]
         evaluate(["type": "init", "config": c], in: webView)
         startedPages.add(webView)
         if self.webView === webView { flush() } // a chat that already left the screen gets no queued message
@@ -271,6 +310,20 @@ public final class Osonai {
         }
     }
 
+    private func native(_ msg: [String: Any], in webView: WKWebView) {
+        let id = msg["id"] as? String ?? ""
+        guard msg["name"] as? String == "open_link", let text = (msg["data"] as? [String: Any])?["url"] as? String,
+              let url = URL(string: text), ["http", "https"].contains(url.scheme) else {
+            return evaluate(["type": "tool_result", "id": id, "ok": false, "error": "not supported"], in: webView)
+        }
+        UIApplication.shared.open(url) { [weak self, weak webView] opened in
+            guard let self, let webView else { return }
+            var result: [String: Any] = ["type": "tool_result", "id": id, "ok": opened]
+            if !opened { result["error"] = "iOS did not open the link" }
+            self.evaluate(result, in: webView)
+        }
+    }
+
     private static func json(_ value: Any?) throws -> Any {
         guard let value else { return NSNull() }
         if JSONSerialization.isValidJSONObject([value]) { return value }
@@ -291,6 +344,74 @@ public final class Osonai {
         if type(of: error) is NSError.Type || error is URLError || error is CocoaError
             || ns.userInfo[NSLocalizedDescriptionKey] != nil { return ns.localizedDescription }
         return String(describing: error)
+    }
+
+    private func runOpen(_ prompt: String, context extra: [String: Any]?, newChat: Bool) {
+        var added: [String: Any]?
+        if let extra {
+            mergingContext = true
+            context.merge(extra) { _, new in new }
+            mergingContext = false
+            added = extra
+        }
+        let text = prompt.trimmingCharacters(in: .whitespacesAndNewlines)
+        if newChat { sessionId = "" }
+        if let onOpenChat {
+            onOpenChat()
+        } else {
+            presentBuiltInIfNeeded()
+        }
+        if let webView, startedPages.contains(webView) {
+            if !text.isEmpty || newChat {
+                var msg: [String: Any] = ["type": "ask"]
+                if !text.isEmpty { msg["text"] = text }
+                if let added { msg["context"] = added }
+                if newChat { msg["newChat"] = true }
+                evaluate(msg, in: webView)
+            } else if added != nil {
+                evaluate(["type": "context", "context": context], in: webView)
+            }
+        } else {
+            if !text.isEmpty || newChat { queue.removeAll() }
+            if !text.isEmpty {
+                var msg: [String: Any] = ["type": "ask", "text": text]
+                if newChat { msg["newChat"] = true }
+                queue.append(msg)
+            }
+        }
+    }
+
+    private func presentBuiltInIfNeeded() {
+        if webView != nil { return }
+        if let existing = presentedController, existing.presentingViewController != nil, !existing.isBeingDismissed {
+            return
+        }
+        guard let top = Self.topViewController() else { return }
+        let controller = OsonaiChatViewController(osonai: self, sdkPresented: true)
+        controller.modalPresentationStyle = .fullScreen
+        presentedController = controller
+        top.present(controller, animated: true)
+    }
+
+    private func dismissPresented() {
+        guard let controller = presentedController else { return }
+        presentedController = nil
+        if controller.presentingViewController != nil && !controller.isBeingDismissed {
+            controller.dismiss(animated: true)
+        }
+    }
+
+    private static func topViewController() -> UIViewController? {
+        let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+        let scene = scenes.first { $0.activationState == .foregroundActive }
+            ?? scenes.first { $0.activationState == .foregroundInactive }
+            ?? scenes.first
+        guard let window = scene?.windows.first(where: \.isKeyWindow) ?? scene?.windows.first(where: { !$0.isHidden }),
+              var top = window.rootViewController else { return nil }
+        while let next = top.presentedViewController, !next.isBeingDismissed {
+            top = next
+        }
+        return top
     }
 
     private func post(_ msg: [String: Any]) {

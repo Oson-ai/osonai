@@ -1,0 +1,30 @@
+# Sends harness/manifest.json to Osonai after each merge, so the Osonai console shows the tools of your newest code.
+# Setup, once: write to info@oson.ai for a second secret key of the app (osk_sec_...), only for this workflow. Add it as
+# the repository secret OSONAI_SECRET_KEY.
+name: osonai-upload
+
+on:
+  push:
+    paths: ["**/harness/manifest.json"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two merges in a row: the newer list is the last one that arrives.
+concurrency: osonai-upload-${{ github.ref }}
+
+jobs:
+  upload:
+    # A run by hand can also send the list of another branch, for example of a release.
+    if: github.event_name == 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          curl -sS --fail-with-body -X PUT https://sdk.oson.ai/v1/osonai/manifest \
+            -H "authorization: Bearer $OSONAI_SECRET_KEY" -H "content-type: application/json" \
+            --data-binary @harness/manifest.json
+        # working-directory: apps/mobile   # if the app is not at the repo root
+        env:
+          OSONAI_SECRET_KEY: ${{ secrets.OSONAI_SECRET_KEY }}

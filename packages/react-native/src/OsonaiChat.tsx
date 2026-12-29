@@ -1,8 +1,22 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
-import { ActivityIndicator, KeyboardAvoidingView, Platform, useColorScheme } from "react-native";
+import { KeyboardAvoidingView, Linking, Platform, useColorScheme } from "react-native";
 import { WebView } from "react-native-webview";
 import type { WebViewMessageEvent } from "react-native-webview";
-import { keptPage, openPage, type Opening } from "./page";
+import chatHtml from "./chat-html";
+import {
+  attachSink,
+  getControllerContext,
+  getSessionId,
+  mergeControllerContext,
+  peekHasAskPrompt,
+  replaceBaseContext,
+  requestOpen,
+  seedBaseContext,
+  setSessionId,
+  takePendingCommands,
+  type OsonaiAskOptions,
+  type PendingCommand,
+} from "./controller";
 import { SDK } from "./sdk";
 
 /** One app function per tool. It gets the arguments the Harness bound (app names, for example productId). */
@@ -44,7 +58,6 @@ export interface OsonaiChatProps {
   userIdStore?: OsonaiUserIdStore;
   /** The model may answer with views (HTML it writes) that the chat shows and the user can tap (docs/mobile.md). */
   views?: boolean;
-  /** The app's harness/design.json: the colors, font and style of those views. */
   design?: object;
   /** Origins those views may load pictures from, for example ["https://cdn.example.com"]. Nothing else loads. */
   imageOrigins?: string[];
@@ -53,19 +66,16 @@ export interface OsonaiChatProps {
   onError?: (message: string) => void;
   /** A tap on a chat card: open the host app's screen of that kind for that item, for example ("product", "p_101"). The manifest view names the kind. */
   onOpen?: (kind: string, id: string) => void;
+  onOpenChat?: () => void;
 }
 
 export interface OsonaiChatHandle {
-  /** Sends a user message, as if typed. */
-  send(text: string): void;
+  ask(prompt: string, options?: OsonaiAskOptions): void;
   /** Starts a new conversation. */
   reset(): void;
 }
 
-const LOOKS = {
-  light: { background: "#ffffff", indicator: "#646a73" },
-  dark: { background: "#121315", indicator: "#8f959d" },
-};
+export const CHAT_BACKGROUND = { light: "#ffffff", dark: "#121315" };
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -94,15 +104,19 @@ async function loadUserId(store: OsonaiUserIdStore | undefined): Promise<string 
   }
 }
 
+function native(name: string, data?: { url?: unknown }): Promise<void> {
+  const url = String(data?.url);
+  if (name !== "open_link" || !/^https?:\/\//.test(url)) throw new Error("not supported");
+  return Linking.openURL(url);
+}
+
 export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function OsonaiChat(props, ref) {
   const web = useRef<WebView<object>>(null);
   const ready = useRef(false);
-  const queue = useRef<object[]>([]);
+  const queue = useRef<PendingCommand[]>([]);
   const latest = useRef(props);
   latest.current = props;
   const [load, setLoad] = useState(0);
-  const [html, setHtml] = useState(() => keptPage(props.runtimeUrl));
-  const opening = useRef<Opening | undefined>(undefined);
   const generation = useRef(0);
   const bridgeKey = useRef("");
   if (!bridgeKey.current) bridgeKey.current = newBridgeKey();
@@ -112,7 +126,12 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
     const str = JSON.stringify({ v: 1, ...msg });
     web.current?.injectJavaScript(`window.__osonai.receive(${JSON.stringify(str)});true;`);
   };
-  const postOrQueue = (msg: object) => (ready.current ? post(msg) : void queue.current.push(msg));
+  const enqueue = (cmd: PendingCommand) => {
+    if (cmd.type === "reset" || cmd.newChat || cmd.text) queue.current.length = 0;
+    if (cmd.newChat && !cmd.text && !ready.current) return;
+    queue.current.push(cmd);
+  };
+  const deliver = (cmd: PendingCommand) => (ready.current ? post(cmd) : enqueue(cmd));
   const restart = () => {
     ready.current = false;
     generation.current++;
@@ -121,36 +140,74 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
   };
 
   useEffect(() => {
-    if (ready.current) return;
-    const page = openPage(props.runtimeUrl, html, (next) => {
-      setHtml(next);
-      restart();
+    for (const cmd of takePendingCommands()) enqueue(cmd);
+    return attachSink({
+      deliver,
+      setContext: (next) => post({ type: "context", context: next }),
     });
-    opening.current = page;
-    return page.close;
   }, []);
 
-  useImperativeHandle(ref, () => ({ send: (text) => postOrQueue({ type: "send", text }), reset: () => postOrQueue({ type: "reset" }) }), []);
+  useImperativeHandle(
+    ref,
+    () => ({
+      ask: (prompt, options) => {
+        const added = mergeControllerContext(options?.context);
+        const text = typeof prompt === "string" ? prompt.trim() : "";
+        const fresh = options?.newChat === true;
+        if (fresh) setSessionId("");
+        if (latest.current.onOpenChat) latest.current.onOpenChat();
+        else requestOpen();
+        if (text || fresh) {
+          deliver({
+            type: "ask",
+            ...(text ? { text } : {}),
+            ...(added && ready.current ? { context: added } : {}),
+            ...(fresh ? { newChat: true } : {}),
+          });
+        } else if (added) {
+          post({ type: "context", context: getControllerContext(latest.current.context) });
+        }
+      },
+      reset: () => {
+        setSessionId("");
+        deliver({ type: "reset" });
+      },
+    }),
+    [],
+  );
 
   const contextKey = JSON.stringify(props.context ?? {});
-  useEffect(() => post({ type: "context", context: JSON.parse(contextKey) }), [contextKey]);
+  const prevContextKey = useRef<string | null>(null);
+  useEffect(() => {
+    const parsed = JSON.parse(contextKey) as Record<string, unknown>;
+    if (prevContextKey.current === null) {
+      prevContextKey.current = contextKey;
+      seedBaseContext(parsed);
+      return;
+    }
+    if (prevContextKey.current !== contextKey) {
+      prevContextKey.current = contextKey;
+      post({ type: "context", context: replaceBaseContext(parsed) });
+    }
+  }, [contextKey]);
 
-  const runTool = async (id: string, name: string, args: Record<string, any>) => {
-    const fn = latest.current.tools[name];
+  const answer = async (id: string, work: () => unknown) => {
     try {
-      if (!fn) throw new Error(`The app has no function for tool ${name}.`);
-      post({ type: "tool_result", id, ok: true, output: (await fn(args ?? {})) ?? null });
+      post({ type: "tool_result", id, ok: true, output: (await work()) ?? null });
     } catch (e) {
       post({ type: "tool_result", id, ok: false, error: errorText(e) });
     }
   };
 
-  // Why: ready stays false until init is out, so send and reset wait in the queue and nothing reaches the page first.
+  // Why: ready stays false until init is out, so queued commands wait and nothing reaches the page first.
   const start = async () => {
     const mine = generation.current;
     const userId = await loadUserId(latest.current.userIdStore);
     if (mine !== generation.current) return;
+    for (const cmd of takePendingCommands()) enqueue(cmd);
     const p = latest.current;
+    const activeSession = getSessionId();
+    const hasPrompt = queue.current.some((q) => q.type === "ask" && !!q.text) || peekHasAskPrompt();
     ready.current = true;
     post({
       type: "init",
@@ -159,7 +216,7 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
         appKey: p.appKey,
         manifest: p.manifest,
         tools: Object.keys(p.tools),
-        context: p.context ?? {},
+        context: getControllerContext(p.context),
         title: p.title,
         greeting: p.greeting,
         suggestions: p.suggestions,
@@ -170,11 +227,14 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
         debug: p.debug,
         userId,
         ...(p.userIdStore ? {} : { keepUserId: true }),
+        ...(activeSession ? { sessionId: activeSession } : {}),
+        ...(hasPrompt ? { skipSuggestions: true } : {}),
         views: p.views,
         design: p.design,
         imageOrigins: p.imageOrigins,
         bridgeKey: bridgeKey.current,
         sdk: SDK,
+        abilities: ["open_link"],
       },
     });
     for (const q of queue.current.splice(0)) post(q);
@@ -195,7 +255,6 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
     const p = latest.current;
     switch (m.type) {
       case "ready":
-        opening.current?.ready();
         void start();
         break;
       case "user_id":
@@ -204,8 +263,18 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
           Promise.resolve().then(() => store.save(m.user_id)).catch(() => {});
         }
         break;
+      case "session":
+        if (typeof m.session_id === "string") setSessionId(m.session_id);
+        break;
       case "tool_call":
-        void runTool(m.id, m.name, m.args);
+        void answer(m.id, () => {
+          const fn = latest.current.tools[m.name];
+          if (!fn) throw new Error(`The app has no function for tool ${m.name}.`);
+          return fn(m.args ?? {});
+        });
+        break;
+      case "native":
+        void answer(m.id, () => native(m.name, m.data));
         break;
       case "turn_end":
         p.onTurnEnd?.({ text: m.text ?? "", tools: m.tools ?? [] });
@@ -227,26 +296,24 @@ export const OsonaiChat = forwardRef<OsonaiChatHandle, OsonaiChatProps>(function
 
   const mode = props.theme?.mode;
   const system = useColorScheme();
-  const look = LOOKS[mode === "dark" || (mode !== "light" && system === "dark") ? "dark" : "light"];
+  const backgroundColor = CHAT_BACKGROUND[mode === "dark" || (mode !== "light" && system === "dark") ? "dark" : "light"];
 
   // Why: the chat page keeps the user id in the localStorage of this origin. Another origin loses each person's chats.
   return (
     <KeyboardAvoidingView style={{ flex: 1 }} behavior="padding" enabled={Platform.OS === "android"}>
-      {html === undefined ? (
-        <ActivityIndicator style={{ flex: 1, backgroundColor: look.background }} color={look.indicator} />
-      ) : (
-        <WebView<object>
-          key={load}
-          ref={web}
-          style={{ backgroundColor: look.background }}
-          source={{ html, baseUrl: "http://localhost" }}
-          originWhitelist={["*"]}
-          onMessage={onMessage}
-          onContentProcessDidTerminate={restart}
-          onRenderProcessGone={restart}
-          webviewDebuggingEnabled={props.debug}
-        />
-      )}
+      <WebView<object>
+        key={load}
+        ref={web}
+        style={{ backgroundColor }}
+        contentInsetAdjustmentBehavior="never"
+        source={{ html: chatHtml, baseUrl: "http://localhost" }}
+        originWhitelist={["*"]}
+        onShouldStartLoadWithRequest={({ url }) => /^(http:\/\/localhost\/?$|about:)/.test(url)}
+        onMessage={onMessage}
+        onContentProcessDidTerminate={restart}
+        onRenderProcessGone={restart}
+        webviewDebuggingEnabled={props.debug}
+      />
     </KeyboardAvoidingView>
   );
 });

@@ -6,12 +6,18 @@ plugins {
     `maven-publish`
 }
 
+val sdkVersion = "0.4.0"
+
 android {
     namespace = "ai.osonai"
     compileSdk = 35
     defaultConfig {
         minSdk = 24
         consumerProguardFiles("consumer-rules.pro")
+        buildConfigField("String", "SDK", "\"android/$sdkVersion\"")
+    }
+    buildFeatures {
+        buildConfig = true
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -37,7 +43,7 @@ publishing {
             // JitPack sets GROUP and VERSION; a local publishToMavenLocal uses the defaults.
             groupId = System.getenv("GROUP") ?: "ai.osonai"
             artifactId = "osonai-android"
-            version = System.getenv("VERSION") ?: "0.3.0"
+            version = System.getenv("VERSION") ?: sdkVersion
             afterEvaluate { from(components["release"]) }
         }
     }
