@@ -35,10 +35,10 @@ export function OsonaiHost(props: OsonaiHostProps) {
     }
   }, [contextKey]);
 
+  const system = useColorScheme();
   if (props.onOpenChat || !visible) return null;
 
   const mode = props.theme?.mode;
-  const system = useColorScheme();
   const backgroundColor = CHAT_BACKGROUND[mode === "dark" || (mode !== "light" && system === "dark") ? "dark" : "light"];
   const closeModal = () => {
     setVisible(false);
