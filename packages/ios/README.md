@@ -23,7 +23,7 @@ A link in an answer opens in the browser of the phone.
 The package is the repository `https://github.com/Oson-ai/osonai` (its `Package.swift` is at the root).
 
 **Xcode**: File → Add Package Dependencies… → enter `https://github.com/Oson-ai/osonai` → "Up to Next
-Major Version" from `0.3.0` → add the library `OsonaiSDK` to your app target.
+Major Version" from `0.4.0` → add the library `OsonaiSDK` to your app target.
 
 **XcodeGen**:
 
@@ -31,7 +31,7 @@ Major Version" from `0.3.0` → add the library `OsonaiSDK` to your app target.
 packages:
   OsonaiSDK:
     url: https://github.com/Oson-ai/osonai
-    from: 0.3.0
+    from: 0.4.0
 targets:
   YourApp:
     dependencies:
@@ -41,7 +41,7 @@ targets:
 **Package.swift**:
 
 ```swift
-dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.3.0")],
+dependencies: [.package(url: "https://github.com/Oson-ai/osonai", from: "0.4.0")],
 targets: [.target(name: "YourApp", dependencies: [.product(name: "OsonaiSDK", package: "osonai")])]
 ```
 
