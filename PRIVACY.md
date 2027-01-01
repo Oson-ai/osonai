@@ -1,6 +1,6 @@
 # Osonai privacy policy
 
-_Last updated: 27 December 2026_
+_Last updated: 2 January 2027_
 
 Osonai makes an in-app AI assistant for mobile apps: a Claude Code plugin that sets it up, phone SDKs, and a
 server at `https://sdk.oson.ai` that runs the assistant. This page says what data each part handles.
@@ -48,6 +48,9 @@ We don't sell this data, use it for ads, or use it to train models.
 - **The language model provider** that writes the replies: DeepSeek, or the company of the model key that the app's
   developer saved. It receives the messages, with the time and the time zone of each question, and the screen fields
   and action results of a conversation, and processes them under its own API terms ([Model companies](#model-companies)).
+- **The developer of the app**, who can read the app's conversations in the Osonai console as long as we keep them, but not
+  the messages from a time when the developer had the texts switched off. Tokens, card numbers and codes that the server
+  can recognise are removed there.
 - **Our hosting providers**, which run the server and carry its traffic (a cloud server behind Cloudflare).
 
 We change providers only to keep the service working, and we update this page when we do.
@@ -72,8 +75,10 @@ the settings of the developer's account count.
 | Data | Kept for |
 |---|---|
 | A conversation (messages with their time and time zone, screen fields, action results) | 90 days after its last message, or until the user deletes it in the chat |
-| The tool list of an app (`harness/manifest.json`) | the uploaded one while the app uses Osonai; one that a chat sent, as long as this chat |
+| The tool list of an app (`harness/manifest.json`) | the newest 100 uploads, each with the list before it, while the app uses Osonai; one that a chat sent, as long as this chat |
+| Who uploaded a tool list, and who switched or approved a tool in the Osonai console, with the time | while the app uses Osonai |
 | Traces of each turn (message text and action results; tokens, card numbers and codes that the server can recognise are removed, and the app's developer can switch the texts off) | 7 days |
+| The numbers of each turn (times, tokens, number of tool calls, the model), without texts | as long as the conversation |
 | Anonymous install IDs, each with the version of the Osonai package, and daily usage counts per app | while the app uses Osonai; the ID of an install that never sent a message goes after 24 hours |
 | A copy of all of the above, made every 6 hours and kept in a private storage at Google Cloud | 30 days after it was made |
 
